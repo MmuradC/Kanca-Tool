@@ -38,7 +38,13 @@ def export_glb(scene: bpy.types.Scene, filepath: Path) -> None:
         "export_lights": True,
         "export_extras": True,
         "export_animations": True,
-        "export_animation_mode": "NLA_TRACKS",
+        # One animation for the whole cutscene: the scene timeline is the same
+        # single clock the live path streams, so the baked player can seek it to
+        # a shot boundary.  NLA_TRACKS was wrong here: an object animated by its
+        # active action (no NLA strips) exported no animation at all, and even
+        # with strips it produced one animation per track, which no single
+        # AnimationPlayer can play simultaneously.
+        "export_animation_mode": "SCENE",
         "export_frame_range": True,
         "export_frame_step": 1,
         "export_force_sampling": True,
@@ -62,6 +68,7 @@ def export_glb(scene: bpy.types.Scene, filepath: Path) -> None:
             "export_yup": True,
             "export_cameras": True,
             "export_lights": True,
+            "export_animation_mode": "SCENE",
         }
         bpy.ops.export_scene.gltf(**_filtered_gltf_kwargs(minimal))
 
@@ -121,10 +128,13 @@ def bake_scene(
     glb_path = directory / f"{scene.name}.glb"
     sidecar_path = directory / "cutscene.json"
 
-    log(f"Kanca bake: exporting {glb_path}")
-    export_glb(scene, glb_path)
-
+    # Identity first: ``object_id`` stores the stable ``kanca_id`` as a custom
+    # property, and the glTF exporter can only carry it in ``extras`` if it is
+    # already there.  Scanning after the export produced a GLB whose nodes had
+    # no ids at all, so the baked player could only match nodes by name.
     infos = snapshot.scan(scene)
+    log(f"Kanca bake: exporting {glb_path} ({len(infos)} nodes)")
+    export_glb(scene, glb_path)
     sidecar = build_sidecar(scene, infos)
     sidecar_path.write_text(
         json.dumps(sidecar, indent=2, ensure_ascii=False) + "\n",

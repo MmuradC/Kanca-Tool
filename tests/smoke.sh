@@ -119,6 +119,22 @@ else
   SKIP=$((SKIP + 1)); SUMMARY+=("$(printf '%-5s %-22s %s' "skip" "studio-app" "PySide6 or blender missing")")
 fi
 
+# 6. Bake -> Godot import -> baked player ----------------------------------
+if command -v "$BLENDER" >/dev/null 2>&1 && command -v "$GODOT" >/dev/null 2>&1; then
+  BAKE_STATUS=0
+  python3 tests/bake/check_bake.py >/tmp/kanca-bake.log 2>&1 || BAKE_STATUS=$?
+  if [[ "$BAKE_STATUS" -eq 0 ]]; then
+    record pass "bake-roundtrip" "$(grep -o 'nodes=.*checks=[0-9]*' /tmp/kanca-bake.log | tail -1)"
+  elif [[ "$BAKE_STATUS" -eq 3 ]]; then
+    SKIP=$((SKIP + 1)); SUMMARY+=("$(printf '%-5s %-22s %s' "skip" "bake-roundtrip" "blender/godot missing")")
+  else
+    fail "bake-roundtrip" "see /tmp/kanca-bake.log"
+    tail -15 /tmp/kanca-bake.log >&2 || true
+  fi
+else
+  SKIP=$((SKIP + 1)); SUMMARY+=("$(printf '%-5s %-22s %s' "skip" "bake-roundtrip" "blender or godot missing")")
+fi
+
 echo
 printf '%s\n' "${SUMMARY[@]}"
 echo

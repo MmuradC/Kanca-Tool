@@ -6,3 +6,9 @@ config_version=5
 
 config/name="Kanca Codec Tests"
 config/features=PackedStringArray("4.7")
+
+[importer_defaults]
+
+scene={
+"import_script/path": "res://addons/kanca/import/bake_post_import.gd"
+}

@@ -7,7 +7,9 @@ Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları t
 - [ ] **Demo cutscene:** 30 s, 120+ düğüm, 6 kamera kesmesi, 3 NLA şeridi; çalışan Godot penceresinde, sahne yeniden yüklenmeden oynar.
 - [ ] **Canlı düzenleme:** Blender'da transform, mesh vertex ve NLA key değişikliği Godot'ta görünür.
 - [ ] **Kamera kesmeleri:** Canlı ve bake yollarında aynı shot listesi; kesme sınırları eşleşir.
-- [ ] **Bake:** `.glb` + `cutscene.json` üretilir; Godot import sonrası sahne oynar.
+- [x] **Bake:** `.glb` + `cutscene.json` üretilir; Godot import sonrası sahne oynar.
+      Kanıt: `tests/bake/check_bake.py` (GLB'de animasyon + `kanca_id` extras, yan dosya tutarlılığı,
+      `KancaBakedPlayer`ın eklenmesi, animasyonların tek klipte birleşmesi, 4 kesme sınırında kamera ve poz eşleşmesi).
 - [ ] **LOD:** Yakın→uzak kamera hareketinde seviye değişir; üçgen sayısı düşer; geçiş sayısı sınırlı.
 - [ ] **Yeniden bağlanma:** Godot istemcisi kapatılıp açıldığında sahne doğru duruma gelir; yinelenen düğüm oluşmaz.
 

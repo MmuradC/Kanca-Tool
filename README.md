@@ -61,7 +61,7 @@ python3 app/kanca_studio.py        # doğrudan çalıştır
 | **Canlı önizlemeyi başlat** | `blender -b <sahne> -P demo/blender/start_live.py` ile sunucuyu başlatır, port dinlemeye başlayınca Godot'u `--kanca-connect` ile açar |
 | **Godot önizlemesini aç** | Yalnızca Godot; çalışan bir sunucuya bağlanır |
 | **Blender'ı aç (düzenleme)** | Sahneyi normal Blender arayüzünde açar; `N` paneli → **Kanca** → *Start Live Sync* |
-| **Bake** | `demo/bake/` altına GLB + `cutscene.json` üretir |
+| **Bake** | `demo/godot_project/bake/` altına GLB + `cutscene.json` üretir; Godot projesi içinde olduğu için import kendiliğinden tetiklenir |
 | **Demo sahnesini oluştur** | Prosedürel demo sahnesini seçili `.blend` yoluna yeniden üretir (temiz klonda `kanca_demo.blend` yoktur) |
 | **Hepsini durdur** | Başlattığı tüm süreçleri `SIGTERM`, gerekirse `SIGKILL` ile kapatır |
 
@@ -102,10 +102,10 @@ Blender panelindeki **Bake** düğmesi ya da aynı işlevi çağıran betik:
 
 ```bash
 blender -b demo/blender/kanca_demo.blend -P demo/blender/bake_demo.py -- \
-  --out "$PWD/demo/bake"
+  --out "$PWD/demo/godot_project/bake"
 ```
 
-Çıktı: `demo/bake/KancaDemo.glb` + `cutscene.json`. Godot, `.glb`'yi import ederken yan dosyayı okur ve sahneye `KancaBakedPlayer` ekler.
+Çıktı: `demo/godot_project/bake/KancaDemo.glb` + `cutscene.json`. Godot `.glb`'yi import ederken `import/bake_post_import.gd` yan dosyayı okur; düğüm kimlikleri `kanca_id` extras'ından eşlenir, nesne başına yazılan glTF animasyonları tek bir `KancaBaked` klibinde birleştirilir ve sahneye `KancaBakedPlayer` eklenir. Bu script proje ayarında (`importer_defaults`) varsayılan olduğu için ek adım gerekmez.
 
 ## Komut satırı ve yapılandırma
 
@@ -122,7 +122,7 @@ Blender tarafı: `kanca.preferences` içinde port, otomatik başlatma, LOD üret
 ## Testler
 
 ```bash
-./tests/smoke.sh          # yedi süit: python-codec, gdscript-codec/-applier, blender-pipeline/-server, live-roundtrip, studio-app
+./tests/smoke.sh          # sekiz süit: python-codec, gdscript-codec/-applier, blender-pipeline/-server, live-roundtrip, studio-app, bake-roundtrip
 ./tests/smoke.sh --quick  # Blender olmadan
 ```
 
@@ -135,6 +135,7 @@ Blender tarafı: `kanca.preferences` içinde port, otomatik başlatma, LOD üret
 | `tests/blender/live_server.py` | Gerçek `dirty.KancaRuntime` sunucusu: tam durum, transform/ışık/kamera/mesh revizyonları, `CLIP` ve key düzenlemesinde klip yenilenmesi, PING, LOD isteği |
 | `tests/integration/run_live_smoke.py` | Gerçek soket üzerinden sunucu↔Godot: ACK'ler, kesmeler, istemci talan LOD, klip oynatma ve zaman hizası (drift < 40 ms) |
 | `tests/app/studio_smoke.py` | Kanca Studio'nun süreç kontrolü: headless sunucuyu başlatır, portu ve durum etiketini doğrular, temiz kapatır (offscreen Qt) |
+| `tests/bake/check_bake.py` | Bake → Godot import → baked player: GLB'de animasyon ve `kanca_id` extras, yan dosya tutarlılığı, `KancaBakedPlayer`ın eklenmesi, animasyonların tek klipte birleşmesi, kesme/poz eşleşmesi |
 
 `tests/smoke.sh` çıktısı `passed=N skipped=N failed=0` ile bitmelidir; Blender veya Godot yoksa ilgili süit `skip` olur, diğerleri yine çalışır.
 

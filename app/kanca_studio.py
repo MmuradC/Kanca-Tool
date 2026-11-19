@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SCENE = ROOT / "demo" / "blender" / "kanca_demo.blend"
-DEFAULT_BAKE = ROOT / "demo" / "bake"
+DEFAULT_BAKE = ROOT / "demo" / "godot_project" / "bake"
 GODOT_PROJECT = ROOT / "demo" / "godot_project"
 START_SERVER = ROOT / "demo" / "blender" / "start_live.py"
 START_SERVER_GUI = ROOT / "demo" / "blender" / "start_live_gui.py"

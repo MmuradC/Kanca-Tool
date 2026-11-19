@@ -1,7 +1,7 @@
 """Bakes the currently open scene to GLB + cutscene.json.
 
     blender -b demo/blender/kanca_demo.blend -P demo/blender/bake_demo.py -- \
-        --out demo/bake
+        --out demo/godot_project/bake
 
 The Blender add-on panel's Bake button calls the same function.
 """
@@ -21,7 +21,7 @@ from kanca import bake  # noqa: E402
 
 def main(argv: list[str]) -> int:
     args = argv[argv.index("--") + 1 :] if "--" in argv else []
-    out = "demo/bake"
+    out = "demo/godot_project/bake"
     if "--out" in args:
         out = args[args.index("--out") + 1]
     scene = bpy.context.scene

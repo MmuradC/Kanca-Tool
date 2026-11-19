@@ -1,0 +1,52 @@
+# Kanca — Kabul Ölçütleri (Definition of Done)
+
+Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları tanımlar. Her madde bir test veya harness çıktısıyla kanıtlanır; gözle değerlendirme tek başına yeterli değildir.
+
+## 1. İşlevsel kabul
+
+- [ ] **Demo cutscene:** 30 s, 120+ düğüm, 6 kamera kesmesi, 3 NLA şeridi; çalışan Godot penceresinde, sahne yeniden yüklenmeden oynar.
+- [ ] **Canlı düzenleme:** Blender'da transform, mesh vertex ve NLA key değişikliği Godot'ta görünür.
+- [ ] **Kamera kesmeleri:** Canlı ve bake yollarında aynı shot listesi; kesme sınırları eşleşir.
+- [ ] **Bake:** `.glb` + `cutscene.json` üretilir; Godot import sonrası sahne oynar.
+- [ ] **LOD:** Yakın→uzak kamera hareketinde seviye değişir; üçgen sayısı düşer; geçiş sayısı sınırlı.
+- [ ] **Yeniden bağlanma:** Godot istemcisi kapatılıp açıldığında sahne doğru duruma gelir; yinelenen düğüm oluşmaz.
+
+## 2. Performans kabulü
+
+| Ölçüt | Hedef | Ölçüm |
+|---|---|---|
+| Uçtan uca gecikme (p95) | ≤ 100 ms | Harness, 30 Hz birleştirme, loopback |
+| Kesme zamanlama hatası | ≤ 1 kare | 10/10 koşu, canlı ve bake |
+| Bant genişliği azalması | ≥ 3× (delta vs tam anlık görüntü) | 100 düğümlü sahne |
+| LOD üçgen azalması | ≥ %20 | M/L sahneleri |
+| LOD bant genişliği azalması | ≥ %25 | M/L sahneleri |
+| Bake süresi | ≤ 15 s | Demo sahnesi |
+| 30 dk soak | Hata yok, RSS artışı < 50 MB | Otomatik |
+
+> Bu eşikler ön-kayıtlıdır. Tutmazsa sonuç yine raporlanır; kabul için tek koşul ölçümün dürüst ve tekrarlanabilir olmasıdır.
+
+## 3. Kararlılık ve kalite
+
+- [x] `tests/smoke.sh` temiz checkout'ta yeşil.
+- [x] Protokol codec'i Python ve GDScript'te aynı golden vektörlerle uyumlu.
+- [ ] 30 dk soak: istisna yok, düğüm sızıntısı yok, bellek artışı sınırlı.
+- [ ] Hata durumları (bağlantı kopması, sürüm uyuşmazlığı, bozuk paket) kullanıcıya anlaşılır mesajla bildirilir.
+- [ ] `bpy` erişimi `blender_api.py`'de merkezîleşir; diğer modüller yalnızca tip ve düğüm verisi için `bpy` kullanır (lint kuralı).
+- [ ] Ağ thread'lerinde `bpy` erişimi yok.
+
+## 4. Tez ve yeniden üretilebilirlik
+
+- [ ] Tez `latexmk` ile derlenir; şekil ve tablolar `bench/results/` çıktılarından üretilir.
+- [ ] Deneyler `bench/harness/run.py --exp e1 --reps 5` gibi tek komutla çalışır.
+- [ ] Her deney için CSV + özet + şekil üretilir.
+- [ ] Repo tag'i, Blender/Godot sürümleri ve replay trace'leri tez ekinde belirtilir.
+- [ ] Demo videosu ve yedek replay kaydı hazırdır.
+
+## 5. Teslim paketi
+
+- [ ] Kaynak kod (MIT lisansı, `LICENSES.md`).
+- [ ] Protokol şartnamesi (`docs/protocol.md`).
+- [ ] Kullanım kılavuzu (`docs/manual.md`).
+- [ ] Benchmark sonuçları ve ham CSV'ler.
+- [ ] Tez PDF'i ve LaTeX kaynakları.
+- [ ] 3 dakikalık demo videosu.

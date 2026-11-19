@@ -1,1 +1,167 @@
-# Kanca-Tool
+# Kanca
+
+**Blender → Godot canlı cutscene aktarımı ve glTF bake aracı.**
+
+Kanca, Blender'da kurgulanan sinematik sahneleri çalışan bir Godot sahnesine yeniden yükleme olmadan aktarır; kamera kesmelerini ve NLA zamanlamasını korur; aynı sahneyi tek tıkla deterministik glTF + `cutscene.json` olarak dışa aktarır.
+
+> Durum: **çalışan prototip** (Ekim 2026). Canlı senkronizasyon çekirdeği, LOD, bake ve Godot çalışma-zamanı istemcisi uçtan uca çalışıyor; ölçüm harness'ı ve tez yazımı sıradaki adım.
+
+## Neden?
+
+Blender'da bir cutscene değiştiğinde Godot tarafında export → import → sahneyi yeniden yükle → kamera kesmelerini elle kur döngüsü tekrarlanır. Kanca bu döngüyü canlı, artımlı senkronizasyona çevirir; "Bake" ile kalıcı çıktı verir.
+
+## Bugün çalışanlar
+
+| Alan | Durum |
+|---|---|
+| Tel protokolü | Python ve GDScript codec'leri 24 golden vektörde **bayt-bayt aynı** |
+| El sıkışma | `HELLO` → `HELLO_ACK` → `SCENE_RESET`/`SHOTS` → `WELCOME` → tam durum |
+| Delta | Düğüm başına `(node_id, kind)` revizyon + ACK; yalnızca ACK edilmemiş revizyon gönderilir |
+| Canlı sahne | Transform, tam mesh, ışık, kamera, Principled BSDF materyali, animasyon klibi, kesme listesi |
+| Animasyon | Action/NLA f-curve'ları FPS'te **bir kez** örneklenip `CLIP` olarak gider; Godot'ta yerel oynar, `TIME_SYNC` ile hizalanır (40 ms üzeri sert `seek`) |
+| Zaman | 10 Hz `TIME_SYNC` + `PING/PONG` RTT; 40 ms üzeri sert `seek`, altında %20 yumuşak düzeltme |
+| Kamera kesmeleri | Blender timeline marker'ları → shot listesi → Godot'ta `Camera3D.current` |
+| LOD | İstemci talan: piksel yarıçapı, hysteresis (0.85/1.15), 150 ms bekleme, Decimate ile tek alt seviye; çok düşük poligonlu mesh'ler için boş "kullanılamaz" yanıtı |
+| Bake | Headless GLB + `cutscene.json` + Godot `EditorScenePostImport` ile `KancaBakedPlayer` |
+| Testler | Codec (iki dil), Blender headless (snapshot/sargı/LOD/bake), canlı sunucu↔Godot turu |
+
+Shading'in doğru görünmesi için mesh'ler Blender'ın **köşe (split) normalleri** ile gönderilir ve sarım yönü Godot'a çevrilir; düz gölgeli bir küp böylece yumuşak gradyan yerine keskin kenarlarla çizilir (bkz. `docs/protocol.md` §4.3).
+
+Cloth, dokulu/çok yuvalı materyaller, editör-içi canlı önizleme ve bileşen sistemi **gelecek çalışma**; shader baking, Geometry Nodes, Quadify, Unity uyumu ve kuantum fikirleri **kapsam dışı**. `godot_addon/.../cloth_bridge.gd` yalnızca arayüz taslağıdır.
+
+## Mimari
+
+```
+┌────────────────────────────┐            ┌────────────────────────────┐
+│ Blender eklentisi          │   TCP      │ Godot eklentisi            │
+│  depsgraph → kirli küme    │  loopback  │  KancaRuntime (autoload)   │
+│  timers → birleştirme      │ ─────────▶ │   ├─ KancaProtocol         │
+│  KancaServer (2 thread)    │ küçük-     │   ├─ KancaRegistry         │
+│  revision/ACK tablosu      │ endian     │   ├─ KancaApplier          │
+│  Decimate LOD üretimi      │ ◀───────── │   ├─ KancaDirector         │
+│  Bake → GLB + sidecar      │ ACK/PING/  │   └─ KancaLodManager       │
+└────────────────────────────┘ LOD istek  └────────────────────────────┘
+```
+
+Protokol şartnamesi: [`docs/protocol.md`](docs/protocol.md) · makine-okunur şema: [`protocol/schema.json`](protocol/schema.json).
+
+## Uygulama: Kanca Studio
+
+Kanca'yı iki terminalden yönetmek yerine tek pencereden açabilirsin: **Kanca Studio**, Blender'ı arka planda (headless) sunucu olarak başlatır, port açılınca Godot önizlemesini kendisi açar, bake'i çalıştırır ve tüm çıktıyı tek günlükte gösterir.
+
+```bash
+python3 app/kanca_studio.py        # doğrudan çalıştır
+./app/install_desktop.sh           # uygulama menüsüne "Kanca Studio" olarak kur
+```
+
+`install_desktop.sh` yalnızca `~/.local/share/applications/kanca-studio.desktop` yazar (kaldırmak için dosyayı sil); sistem genelinde hiçbir şey değiştirmez. Kurulumdan sonra menüden ya da `gtk-launch kanca-studio` ile açılır.
+
+| Düğme | Ne yapar |
+|---|---|
+| **Canlı önizlemeyi başlat** | `blender -b <sahne> -P demo/blender/start_live.py` ile sunucuyu başlatır, port dinlemeye başlayınca Godot'u `--kanca-connect` ile açar |
+| **Godot önizlemesini aç** | Yalnızca Godot; çalışan bir sunucuya bağlanır |
+| **Blender'ı aç (düzenleme)** | Sahneyi normal Blender arayüzünde açar; `N` paneli → **Kanca** → *Start Live Sync* |
+| **Bake** | `demo/bake/` altına GLB + `cutscene.json` üretir |
+| **Demo sahnesini oluştur** | Prosedürel demo sahnesini seçili `.blend` yoluna yeniden üretir (temiz klonda `kanca_demo.blend` yoktur) |
+| **Hepsini durdur** | Başlattığı tüm süreçleri `SIGTERM`, gerekirse `SIGKILL` ile kapatır |
+
+`blender -b` ile başlatılan sunucuda Blender'ın zaman çizelgesi kendi kendine ilerlemez (`bpy.context.screen` yoktur), bu yüzden `start_live.py` zaman otoritesini duvar saatine bırakır: kesmeler döner, klipler Godot'ta yerel oynar. Sanatçının kendi penceresinde ise zaman çizelgesi otoritedir — animasyonun akması için Blender'da oynatmayı başlat. `--no-play` eski (donuk) davranışı, `--no-loop` ise son karede durmayı seçer.
+
+Pencere kapanınca süreçler de kapanır. Blender/Godot `PATH` dışındaysa `QSettings` anahtarlarından (`blender`, `godot`) yol verilebilir; varsayılan olarak `blender` ve `godot` komutları kullanılır. Gereksinim: `PySide6` (yalnızca bu arayüz için; çekirdek ve testler onsuz çalışır).
+
+## Hızlı başlangıç
+
+### 1. Blender eklentisi
+
+```bash
+cd blender_addon && zip -r kanca.zip kanca
+```
+
+Blender → `Edit > Preferences > Add-ons > Install from Disk…` → `kanca.zip` → **Kanca Live Sync**'i etkinleştir. View3D kenar çubuğunda (`N`) **Kanca** sekmesi açılır: port ve "Start Live Sync".
+
+### 2. Demo sahnesi
+
+```bash
+blender -b --factory-startup -P demo/blender/build_demo_scene.py -- \
+  --out "$PWD/demo/blender/kanca_demo.blend"
+```
+
+Sahne prosedüreldir (indirilen varlık yok): 18 düğüm, 3 kamera, 2 ışık, 4 kesme, animasyonlu küre.
+
+### 3. Godot projesi
+
+`demo/godot_project` projesini Godot 4.7 ile aç, `F5`. HUD'daki **Connect** düğmesi (veya `--kanca-connect` bayrağı) `KancaRuntime` autoload'una bağlanır; sahne yeniden yüklenmeden Blender'daki değişiklikler görünür.
+
+Önizleme **Forward+** ile çalışır (MSAA 3D, ACES ton eşleme, SSAO, glow, sky) ve bakım için sahneyi döndürebilirsin: **C** inceleme kamerasını açar/kapatır, **sol tık sürükle** yörüngede döndürür, **sağ tık** veya **Shift+sol tık** kaydırır, **tekerlek** yakınlaştırır, **F** başlangıç görünümüne döner. İnceleme kamerası açıkken shot yönetmeni kamerayı değiştirmez; kapatınca geçerli shot'ın kamerası geri gelir.
+
+Kendi projene kurmak için `godot_addon/addons/kanca` klasörünü projenin `addons/` dizinine kopyala, `Project > Project Settings > Plugins`'ten etkinleştir. Eklenti `KancaRuntime` autoload'unu kendisi ekler.
+
+### 4. Bake
+
+Blender panelindeki **Bake** düğmesi ya da aynı işlevi çağıran betik:
+
+```bash
+blender -b demo/blender/kanca_demo.blend -P demo/blender/bake_demo.py -- \
+  --out "$PWD/demo/bake"
+```
+
+Çıktı: `demo/bake/KancaDemo.glb` + `cutscene.json`. Godot, `.glb`'yi import ederken yan dosyayı okur ve sahneye `KancaBakedPlayer` ekler.
+
+## Komut satırı ve yapılandırma
+
+Godot çalışma zamanı `user://kanca.cfg` dosyasını okur (`host`, `port`, `auto_connect`); plugin dock'u bu dosyayı yazar. Bayraklar `--` sonrasına verilir:
+
+```
+--kanca-host 127.0.0.1   --kanca-port 7777
+--kanca-connect          --kanca-lod-off
+--kanca-quit-after 6     # smoke/bench için
+```
+
+Blender tarafı: `kanca.preferences` içinde port, otomatik başlatma, LOD üretimi ve güncelleme hızı sınırları.
+
+## Testler
+
+```bash
+./tests/smoke.sh          # yedi süit: python-codec, gdscript-codec/-applier, blender-pipeline/-server, live-roundtrip, studio-app
+./tests/smoke.sh --quick  # Blender olmadan
+```
+
+| Süit | Ne doğrular |
+|---|---|
+| `tests/protocol/test_roundtrip.py` | Python codec + golden baytlar + sınır durumları |
+| `tests/godot_project/protocol_conformance.gd` | GDScript codec aynı vektörlerde aynı baytlar |
+| `tests/godot_project/applier_conformance.gd` | Kamera/ışık yönelimi: Blender'dan alınan altın kuaterniyon kamerayı hedefe, mesh düğümünü ham eşleniğe yerleştirir |
+| `tests/blender/smoke.py` | Snapshot, köşe normalleri, Godot sargı yönü, Decimate LOD, GLB + sidecar |
+| `tests/blender/live_server.py` | Gerçek `dirty.KancaRuntime` sunucusu: tam durum, transform/ışık/kamera/mesh revizyonları, `CLIP` ve key düzenlemesinde klip yenilenmesi, PING, LOD isteği |
+| `tests/integration/run_live_smoke.py` | Gerçek soket üzerinden sunucu↔Godot: ACK'ler, kesmeler, istemci talan LOD, klip oynatma ve zaman hizası (drift < 40 ms) |
+| `tests/app/studio_smoke.py` | Kanca Studio'nun süreç kontrolü: headless sunucuyu başlatır, portu ve durum etiketini doğrular, temiz kapatır (offscreen Qt) |
+
+`tests/smoke.sh` çıktısı `passed=N skipped=N failed=0` ile bitmelidir; Blender veya Godot yoksa ilgili süit `skip` olur, diğerleri yine çalışır.
+
+## Repo düzeni
+
+```
+app/                       Kanca Studio masaüstü kontrol paneli (PySide6)
+blender_addon/kanca/       Blender eklentisi (bpy erişimi yalnızca blender_api.py'de)
+godot_addon/addons/kanca/  Godot eklentisi (runtime/, plugin, import/)
+protocol/                  schema.json + golden vektörler
+demo/blender/              Prosedürel demo sahnesi
+demo/godot_project/        Çalışan demo (addons/kanca → symlink)
+tests/                     Codec, Blender, entegrasyon, smoke.sh
+docs/                      Tanım, protokol, kabul ölçütleri, 2209-A analizi
+evrak/tez/                 LaTeX tez kaynakları (thesis/ yalnızca plan notu)
+```
+
+## Gereksinimler
+
+- Blender 5.2 LTS (4.2+ hedefi; `parent_recursive` gibi 5.x kaldırmaları ele alındı)
+- Godot 4.7 (demo Forward+ ile çalışır; `mobile` yöntemi proje ayarlarında tanımlı)
+- Linux geliştirme ortamı; Blender'ın kendi Python'u, testler için sistem Python 3.11+
+
+## Lisans
+
+MIT. Üçüncü taraf bileşenler ve varlık lisansları [`LICENSES.md`](LICENSES.md) dosyasında.
+
+## İletişim
+
+Muhammed Murad Chamaa — [e-posta]

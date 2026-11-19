@@ -55,6 +55,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene", choices=["bench", "demo"], default="bench")
     parser.add_argument("--nodes", type=int, default=scene_bench.DEFAULT_NODES)
+    parser.add_argument("--detail", type=int, default=1, help="icosphere subdivision level")
     parser.add_argument("--seconds", type=float, default=10.0)
     parser.add_argument("--mutation-hz", type=float, default=20.0)
     parser.add_argument("--host", default="127.0.0.1")
@@ -65,7 +66,7 @@ def parse_args() -> argparse.Namespace:
 
 def build_scene(args: argparse.Namespace):
     if args.scene == "bench":
-        return scene_bench.build(args.nodes)
+        return scene_bench.build(args.nodes, args.detail)
     import build_demo_scene
 
     return build_demo_scene.build()

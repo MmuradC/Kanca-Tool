@@ -15,6 +15,9 @@ import math
 
 import bpy
 
+#: Icosphere subdivision used by :func:`build`.  ``detail=3`` gives 1280
+#: triangles per object, which is above the server's decimation floor and is
+#: what the LOD experiment needs.
 #: Name of the object the harness moves; it must not carry an animation.
 PROBE_NAME = "Probe"
 DEFAULT_NODES = 100
@@ -36,7 +39,7 @@ def _material(name: str, color: tuple[float, float, float]) -> bpy.types.Materia
     return material
 
 
-def build(count: int = DEFAULT_NODES) -> bpy.types.Scene:
+def build(count: int = DEFAULT_NODES, detail: int = 1) -> bpy.types.Scene:
     """Create the benchmark scene and return it."""
     _clear()
     scene = bpy.context.scene
@@ -50,7 +53,7 @@ def build(count: int = DEFAULT_NODES) -> bpy.types.Scene:
     for index in range(count):
         row, column = divmod(index, GRID)
         bpy.ops.mesh.primitive_ico_sphere_add(
-            subdivisions=1,
+            subdivisions=detail,
             radius=0.35,
             location=(float(column) * 1.2 - 5.4, float(row) * 1.2 - 5.4, 0.6),
         )

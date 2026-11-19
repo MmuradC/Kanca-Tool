@@ -3,6 +3,7 @@
     python3 bench/harness/run.py --exp e1 --reps 5      # edit -> frame on the wire
     python3 bench/harness/run.py --exp e2               # live vs bake convergence
     python3 bench/harness/run.py --exp e3               # full snapshot vs delta
+    python3 bench/harness/run.py --exp e5               # LOD triangle/bandwidth gain
     python3 bench/harness/run.py --exp e4 --minutes 30  # soak (opt-in: slow)
 
 Each run starts the real Blender server (``dirty.KancaRuntime``) on the benchmark
@@ -22,6 +23,12 @@ E3  ``snapshot vs delta``: bytes until ``WELCOME`` (the full scene) against the
     bytes needed to keep one object moving at ``--mutation-hz`` for a window.
     The comparison is against the naive policy of resending the whole scene for
     every edit, which is the baseline the protocol replaces.
+
+E5  ``LOD gain``: requests the reduced variant for every mesh and compares
+    triangles and bytes against the full-resolution ``MESH_REPLACE`` of the same
+    node.  Both numbers are what the acceptance table asks for (>=20 % fewer
+    triangles, >=25 % fewer bytes); the empty reply ("this mesh is already too
+    low-poly to reduce") is counted, not silently dropped.
 
 E4  ``soak``: RSS of the Blender process, node and frame counters, and one
     reconnect in the middle, which is exactly where the per-client tables used
@@ -69,7 +76,14 @@ def free_port() -> int:
 class BlenderServer:
     """Runs the benchmark server and parses the lines it prints."""
 
-    def __init__(self, seconds: float, mutations_hz: float, nodes: int, scene: str = "bench") -> None:
+    def __init__(
+        self,
+        seconds: float,
+        mutations_hz: float,
+        nodes: int,
+        scene: str = "bench",
+        detail: int = 1,
+    ) -> None:
         self.port = free_port()
         self.mutations: list[tuple[float, float]] = []  # (monotonic, godot_y)
         self.sent: list[tuple[float, float]] = []       # server-side send times
@@ -82,6 +96,7 @@ class BlenderServer:
                 "-P", str(SERVER_SCRIPT), "--",
                 "--scene", scene,
                 "--nodes", str(nodes),
+                "--detail", str(detail),
                 "--seconds", "%.3f" % seconds,
                 "--mutation-hz", "%.3f" % mutations_hz,
                 "--port", str(self.port),
@@ -382,6 +397,73 @@ def run_e3(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# E5: LOD triangle and bandwidth gain
+# ---------------------------------------------------------------------------
+
+
+def run_e5(args: argparse.Namespace) -> int:
+    seconds = max(args.seconds, 5.0)
+    server = BlenderServer(seconds + 10.0, args.mutation_hz, args.nodes, detail=args.detail)
+    try:
+        if not server.wait_ready():
+            print("E5 fail server did not start")
+            return 2
+        client = HarnessClient("127.0.0.1", server.port, ack_interval=args.ack_interval)
+        client.connect()
+        # Full resolution first: every mesh arrives as MESH_REPLACE.
+        client.pump_until_idle()
+        for node_id in list(client.meshes):
+            client.request_lod(node_id, 1)
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline and len(client.variants) < len(client.meshes):
+            client.pump(0.005)
+        client.close()
+    finally:
+        server.stop()
+
+    common = [node_id for node_id in client.meshes if node_id in client.variants]
+    unavailable = [
+        node_id for node_id in common
+        if client.variants[node_id]["triangles"] == 0
+    ]
+    usable = [node_id for node_id in common if node_id not in unavailable]
+    lod0_tri = sum(client.meshes[node_id]["triangles"] for node_id in usable)
+    lod1_tri = sum(client.variants[node_id]["triangles"] for node_id in usable)
+    lod0_bytes = sum(client.meshes[node_id]["bytes"] for node_id in usable)
+    lod1_bytes = sum(client.variants[node_id]["bytes"] for node_id in usable)
+    tri_gain = 1.0 - (lod1_tri / lod0_tri) if lod0_tri else 0.0
+    byte_gain = 1.0 - (lod1_bytes / lod0_bytes) if lod0_bytes else 0.0
+
+    row = {
+        "meshes": len(client.meshes),
+        "variants": len(client.variants),
+        "reduced": len(usable),
+        "unavailable": len(unavailable),
+        "lod0_triangles": lod0_tri,
+        "lod1_triangles": lod1_tri,
+        "triangle_reduction": round(tri_gain, 4),
+        "lod0_bytes": lod0_bytes,
+        "lod1_bytes": lod1_bytes,
+        "byte_reduction": round(byte_gain, 4),
+    }
+    path = write_csv(f"e5-lod-gain{args.label}.csv", [row])
+    passed = usable and tri_gain >= 0.20 and byte_gain >= 0.25
+    print(
+        "E5 %s meshes=%d reduced=%d unavailable=%d triangles=%d->%d (%.1f%%) "
+        "bytes=%d->%d (%.1f%%) csv=%s"
+        % (
+            "ok" if passed else "fail", row["meshes"], row["reduced"], row["unavailable"],
+            lod0_tri, lod1_tri, 100 * tri_gain,
+            lod0_bytes, lod1_bytes, 100 * byte_gain, path,
+        )
+    )
+    if not usable:
+        print("E5 fail: the server produced no reduced variant (scene too low-poly?)")
+        return 2
+    return 0 if passed else 2
+
+
+# ---------------------------------------------------------------------------
 # E4: soak
 # ---------------------------------------------------------------------------
 
@@ -449,16 +531,22 @@ def run_e4(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
-EXPERIMENTS = {"e1": run_e1, "e2": run_e2, "e3": run_e3, "e4": run_e4}
+EXPERIMENTS = {"e1": run_e1, "e2": run_e2, "e3": run_e3, "e4": run_e4, "e5": run_e5}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--exp", nargs="+", choices=["e1", "e2", "e3", "e4", "all"], default=["e1"])
+    parser.add_argument(
+        "--exp", nargs="+", choices=["e1", "e2", "e3", "e4", "e5", "all"], default=["e1"]
+    )
     parser.add_argument("--reps", type=int, default=5)
     parser.add_argument("--seconds", type=float, default=10.0)
     parser.add_argument("--minutes", type=float, default=30.0, help="soak length for e4")
     parser.add_argument("--nodes", type=int, default=100)
+    parser.add_argument(
+        "--detail", type=int, default=1,
+        help="icosphere subdivision for the bench scene (3 = 1280 tris, needed for LOD)",
+    )
     parser.add_argument(
         "--label",
         default="",
@@ -480,7 +568,7 @@ def main() -> int:
     wanted = args.exp
     if "all" in wanted:
         # The soak is 30 minutes by default: it is never part of "all".
-        wanted = ["e1", "e2", "e3"]
+        wanted = ["e1", "e2", "e3", "e5"]
     status = 0
     for name in wanted:
         code = EXPERIMENTS[name](args)

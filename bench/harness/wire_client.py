@@ -74,6 +74,11 @@ class HarnessClient:
         self.transforms: list[tuple[float, int, list[float] | None]] = []
         self.rtts: list[float] = []
         self.transforms_by_node: dict[int, int] = {}
+        #: node_id -> {"bytes": ..., "triangles": ...} for the full-resolution mesh
+        #: and for the reduced variant, recorded once per node (retransmissions
+        #: would otherwise be counted twice).
+        self.meshes: dict[int, dict] = {}
+        self.variants: dict[int, dict] = {}
         self._acked: dict[tuple[int, int], int] = {}
         self._pending: list[tuple[int, int, int]] = []
         self._last_ack = 0.0
@@ -152,6 +157,24 @@ class HarnessClient:
             if 0.0 <= rtt < 5.0:
                 self.rtts.append(rtt)
             return
+        if opcode == p.Op.MESH_REPLACE:
+            fields = p.decode_mesh_replace(frame.payload)
+            node_id = int(fields["node_id"])
+            if node_id not in self.meshes:
+                self.meshes[node_id] = {
+                    "bytes": len(frame.payload) + 10,
+                    "triangles": len(fields.get("indices") or []) // 3,
+                    "vertices": len(fields.get("vertices") or []),
+                }
+        elif opcode == p.Op.LOD_VARIANT:
+            fields = p.decode_lod_variant(frame.payload)
+            node_id = int(fields["node_id"])
+            self.variants[node_id] = {
+                "bytes": len(frame.payload) + 10,
+                "triangles": len(fields.get("indices") or []) // 3,
+                "vertices": len(fields.get("vertices") or []),
+            }
+            return
         kind = ACK_KIND.get(opcode)
         if kind is None:
             return
@@ -206,6 +229,9 @@ class HarnessClient:
                 break
         self.snapshot_bytes = self.bytes_total
         return self.snapshot_bytes
+
+    def request_lod(self, node_id: int, level: int = 1) -> None:
+        self._send(p.Op.LOD_REQUEST, p.encode_lod_request(node_id, level))
 
     def opcode_breakdown(self) -> str:
         parts = []

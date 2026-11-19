@@ -8,6 +8,7 @@ ve sonucu `bench/results/` altına CSV olarak yazar.
 python3 bench/harness/run.py --exp e1 --reps 5      # düzenleme → tel üzerinde kare
 python3 bench/harness/run.py --exp e2               # canlı ↔ bake yakınsaması
 python3 bench/harness/run.py --exp e3               # tam anlık görüntü vs delta
+python3 bench/harness/run.py --exp e5 --nodes 20 --detail 3   # LOD kazancı
 python3 bench/harness/run.py --exp e4 --minutes 30   # soak (uzun: varsayılan 30 dk)
 ```
 
@@ -49,6 +50,12 @@ anlık görüntü boyutu "akış 150 ms sustuğunda" ölçülür. `ratio`, her d
 tüm sahneyi yeniden gönderme politikasına göre kazançtır — agresif bir tabandır;
 asıl anlamlı sayı `delta_bytes_per_edit`.
 
+**E5 — LOD kazancı.** Her mesh için indirgenmiş seviye istenir ve aynı düğümün
+tam çözünürlüklü `MESH_REPLACE`'iyle üçgen ve bayt olarak karşılaştırılır. Sahne
+`--detail 3` ile üretilir (ikosfer başına 320 üçgen): sunucunun Decimate tabanı
+256 üçgen olduğu için daha küçük mesh'ler "indirgenemez" boş yanıtı döner ve
+bunlar **sayılır**, sessizce düşülmez.
+
 **E4 — soak.** Blender sürecinin RSS'i, düğüm/çerçeve sayaçları ve **ortada bir
 yeniden bağlanma**. Yeniden bağlanma özellikle önemli: istemci başına tutulan
 tablolar (mesh/transform/klip gönderim damgaları) eskiden bağlantı kopunca
@@ -62,6 +69,7 @@ temizlenmiyordu.
 | E1 | aynı, ACK her karede | p50 4.2 ms, **p95 52.7 ms**, p99 53.1 ms (n=970) |
 | E2 | demo sahnesi, 4 kesme / 3 animasyon | kesme uyuşmazlığı **0**, konum/ölçek hatası **0**, dönüş **9.7×10⁻⁶°** (274 anahtar) |
 | E3 | 10 s, 10 Hz | anlık görüntü **202 KiB**, **68 B/düzenleme**, oran ~3.0×10³ |
+| E5 | 20 mesh × 320 üçgen, tek LOD seviyesi (oran 0.35) | üçgen 6400 → 2240 (**−65 %**), bayt 538 → 189 KiB (**−64.9 %**), boş yanıt 0 |
 | E4 | 60 s (doğrulama), 5 Hz, 1 yeniden bağlanma | RSS 353.7 → 355.4 MB (**+1.7 MB**) |
 
 Kabul eşiği p95 ≤ 100 ms; ölçülen 19.3 ms. E3'teki pencere bütçesinin %62'si
@@ -69,10 +77,12 @@ Kabul eşiği p95 ≤ 100 ms; ölçülen 19.3 ms. E3'teki pencere bütçesinin %
 
 ## Bilinen sınırlar ve açık sorular
 
-- **LOD bant genişliği/kazanımı ölçülmedi.** LOD talep akışı hazır ama ölçüm
-  betiği yok; kabul ölçütündeki %20/%25 eşikleri açık.
 - **30 dakikalık soak koşulmadı**; 60 s'lik doğrulama yalnızca harness'ın
   çalıştığını gösteriyor.
+- E5 tek bir LOD seviyesi ve tek bir oran (0.35) ölçüyor; çok seviyeli LOD
+  gelecek çalışma olduğu için ölçülecek bir şey de yok. Histerezis nedeniyle
+  oluşan geçiş sayısı (kabul ölçütündeki "geçiş sayısı sınırlı") istemci
+  tarafında; bu harness istemci LOD yöneticisini çalıştırmıyor.
 - E1'in kuyruğu (p99 ≈ 53 ms) bir mutasyon periyoduna denk geliyor ve ACK her
   karede gönderildiğinde p95 de aynı yere oturuyor. Mekanizma doğrulanmadı;
   aday açıklama, sunucunun okuma iş parçacığının artan ACK trafiğiyle aynı

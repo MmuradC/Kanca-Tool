@@ -150,7 +150,8 @@ python3 bench/harness/run.py --exp e3              # tam anlık görüntü vs de
 python3 bench/harness/run.py --exp e4 --minutes 30 # soak (uzun)
 ```
 
-İlk ölçüm (tek makine, loopback, 100 düğüm, 20 Hz düzenleme):
+İlk ölçüm (tek makine, loopback, 100 düğüm, 20 Hz düzenleme; ayrıntı ve sınırlar
+[`docs/olcum-sonuclari.md`](docs/olcum-sonuclari.md)):
 
 | Deney | Sonuç |
 |---|---|

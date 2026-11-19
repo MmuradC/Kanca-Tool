@@ -6,6 +6,7 @@ ve sonucu `bench/results/` altına CSV olarak yazar.
 
 ```bash
 python3 bench/harness/run.py --exp e1 --reps 5      # düzenleme → tel üzerinde kare
+python3 bench/harness/run.py --exp e2               # canlı ↔ bake yakınsaması
 python3 bench/harness/run.py --exp e3               # tam anlık görüntü vs delta
 python3 bench/harness/run.py --exp e4 --minutes 30   # soak (uzun: varsayılan 30 dk)
 ```
@@ -30,6 +31,17 @@ Kapsam **dışında** olanlar: istemci çizimi (Godot'un kare süresi), GPU, ağ
 gecikmesi (loopback), birden çok istemci. Yani bu sayı "düzenleme Godot'ta
 görünene kadar" değil, "düzenleme telde ne zaman hazır" sorusunun cevabıdır.
 
+**E2 — canlı ↔ bake yakınsaması.** Tek bir Blender oturumunda, istemci/sunucu
+olmadan: canlı yolun ürettiği kesme listesi ve örneklenmiş klipler, bake'in
+glTF çıktısıyla karşılaştırılır. Kesme listesi birebir aynı olmalı (frame, zaman,
+kamera kimliği, ad); pozlar ise **glTF anahtar zamanlarında** karşılaştırılır —
+dışa aktarıcı gereksiz anahtarları atıyor (96 örnek → 55), anahtarlar arasında
+karşılaştırmak "aynı hareket mi" sorusunu değil interpolasyon stratejisini
+(lerp/slerp, Euler/kuaterniyon) ölçerdi. Tolerans baştan ilan edilir: float32
+saklama gürültüsü (1e-5 m/ölçek, 0.01°). Dönüş farkı, `2·acos(dot)` yerine
+toplam/fark normlarından hesaplanır: `acos` 1'e yakın yerde sonsuz dik olduğu
+için float32 yuvarlamasını görünürde 0.3°'lik bir sapmaya çeviriyordu.
+
 **E3 — tam anlık görüntü vs delta.** Bağlantıdan sonraki ilk patlama (tam
 durum) ile, tek nesne hareket ederken geçen pencerenin baytları karşılaştırılır.
 `WELCOME` bir **başlangıç** işaretidir (bkz. `docs/protocol.md` §3.3), bu yüzden
@@ -48,6 +60,7 @@ temizlenmiyordu.
 |---|---|---|
 | E1 | 5 tekrar × 10 s, 20 Hz, ACK 50 ms | **p50 4.1 ms, p95 19.3 ms**, p99 52.4 ms, RTT 0.4 ms (n=969) |
 | E1 | aynı, ACK her karede | p50 4.2 ms, **p95 52.7 ms**, p99 53.1 ms (n=970) |
+| E2 | demo sahnesi, 4 kesme / 3 animasyon | kesme uyuşmazlığı **0**, konum/ölçek hatası **0**, dönüş **9.7×10⁻⁶°** (274 anahtar) |
 | E3 | 10 s, 10 Hz | anlık görüntü **202 KiB**, **68 B/düzenleme**, oran ~3.0×10³ |
 | E4 | 60 s (doğrulama), 5 Hz, 1 yeniden bağlanma | RSS 353.7 → 355.4 MB (**+1.7 MB**) |
 
@@ -56,8 +69,6 @@ Kabul eşiği p95 ≤ 100 ms; ölçülen 19.3 ms. E3'teki pencere bütçesinin %
 
 ## Bilinen sınırlar ve açık sorular
 
-- **E2 (canlı ↔ bake yakınsaması) yok.** "Aynı kare" için tolerans tanımı önce
-  protokol bölümünde kararlaştırılmalı; harness hazır olduğunda ölçülecek.
 - **LOD bant genişliği/kazanımı ölçülmedi.** LOD talep akışı hazır ama ölçüm
   betiği yok; kabul ölçütündeki %20/%25 eşikleri açık.
 - **30 dakikalık soak koşulmadı**; 60 s'lik doğrulama yalnızca harness'ın

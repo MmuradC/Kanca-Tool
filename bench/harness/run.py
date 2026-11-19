@@ -1,6 +1,7 @@
 """Kanca measurement harness.
 
     python3 bench/harness/run.py --exp e1 --reps 5      # edit -> frame on the wire
+    python3 bench/harness/run.py --exp e2               # live vs bake convergence
     python3 bench/harness/run.py --exp e3               # full snapshot vs delta
     python3 bench/harness/run.py --exp e4 --minutes 30  # soak (opt-in: slow)
 
@@ -26,8 +27,11 @@ E4  ``soak``: RSS of the Blender process, node and frame counters, and one
     reconnect in the middle, which is exactly where the per-client tables used
     to grow without bound.
 
-E2 (live vs bake convergence) is not here yet: it needs an agreed tolerance for
-"the same frame", which belongs in the protocol chapter of the thesis first.
+E2  ``live vs bake``: runs inside Blender (``convergence.py``) with no client or
+    server.  The live path's shot list and sampled clips are compared against
+    what the glTF bake produced, at the glTF key times.  Tolerances are stated
+    up front as float32 storage noise (1e-5 m/scale, 0.01 deg); anything larger
+    is a real divergence, not a measurement artefact.
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -52,6 +57,7 @@ from wire_client import HarnessClient  # noqa: E402
 BLENDER = os.environ.get("BLENDER", "blender")
 RESULTS = ROOT / "bench" / "results"
 SERVER_SCRIPT = ROOT / "bench" / "harness" / "blender_server.py"
+CONVERGENCE_SCRIPT = ROOT / "bench" / "harness" / "convergence.py"
 
 
 def free_port() -> int:
@@ -255,6 +261,63 @@ def run_e1(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# E2: live vs bake convergence
+# ---------------------------------------------------------------------------
+
+
+def run_e2(args: argparse.Namespace) -> int:
+    workdir = Path(tempfile.mkdtemp(prefix="kanca-e2-"))
+    try:
+        result = subprocess.run(
+            [
+                BLENDER, "-b", "--factory-startup",
+                "-P", str(CONVERGENCE_SCRIPT), "--", "--out", str(workdir),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        output = result.stdout + result.stderr
+        line = next((item for item in output.splitlines() if item.startswith("E2 ")), "")
+        if not line:
+            tail = "\n".join(output.strip().splitlines()[-12:])
+            print(f"E2 fail: no summary line\n{tail}")
+            return 2
+        fields = {}
+        for part in line.split()[2:]:
+            key, _, value = part.partition("=")
+            fields[key] = value
+        detail_path = workdir / "e2-convergence.json"
+        if detail_path.exists():
+            (RESULTS / "e2-convergence.json").parent.mkdir(parents=True, exist_ok=True)
+            (RESULTS / "e2-convergence.json").write_text(detail_path.read_text(encoding="utf-8"), encoding="utf-8")
+        row = {
+            "shots": int(fields.get("shots", 0)),
+            "shot_mismatches": int(fields.get("mismatches", -1)),
+            "animated": int(fields.get("animated", 0)),
+            "samples": int(fields.get("samples", 0)),
+            "max_pos_m": float(fields.get("max_pos_m", -1)),
+            "max_rot_deg": float(fields.get("max_rot_deg", -1)),
+            "max_scale": float(fields.get("max_scale", -1)),
+        }
+        path = write_csv(f"e2-convergence{args.label}.csv", [row])
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+    passed = line.split()[1] == "ok"
+    print(
+        "E2 %s shots=%d mismatches=%d animated=%d samples=%d max_pos_m=%.3g "
+        "max_rot_deg=%.3g max_scale=%.3g csv=%s"
+        % (
+            "ok" if passed else "fail",
+            row["shots"], row["shot_mismatches"], row["animated"], row["samples"],
+            row["max_pos_m"], row["max_rot_deg"], row["max_scale"], path,
+        )
+    )
+    return 0 if passed else 2
+
+
+# ---------------------------------------------------------------------------
 # E3: full snapshot vs delta traffic
 # ---------------------------------------------------------------------------
 
@@ -386,12 +449,12 @@ def run_e4(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
-EXPERIMENTS = {"e1": run_e1, "e3": run_e3, "e4": run_e4}
+EXPERIMENTS = {"e1": run_e1, "e2": run_e2, "e3": run_e3, "e4": run_e4}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--exp", nargs="+", choices=["e1", "e3", "e4", "all"], default=["e1"])
+    parser.add_argument("--exp", nargs="+", choices=["e1", "e2", "e3", "e4", "all"], default=["e1"])
     parser.add_argument("--reps", type=int, default=5)
     parser.add_argument("--seconds", type=float, default=10.0)
     parser.add_argument("--minutes", type=float, default=30.0, help="soak length for e4")
@@ -417,7 +480,7 @@ def main() -> int:
     wanted = args.exp
     if "all" in wanted:
         # The soak is 30 minutes by default: it is never part of "all".
-        wanted = ["e1", "e3"]
+        wanted = ["e1", "e2", "e3"]
     status = 0
     for name in wanted:
         code = EXPERIMENTS[name](args)

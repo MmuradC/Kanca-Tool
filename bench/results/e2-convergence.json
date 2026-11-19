@@ -1,0 +1,33 @@
+{
+  "shots": 4,
+  "animated": 3,
+  "samples": 274,
+  "max_pos_m": 0.0,
+  "max_rot_deg": 9.659346090801686e-06,
+  "max_scale": 0.0,
+  "worst_node": "",
+  "worst_rotation": {
+    "node": "HeroRing",
+    "frame": 88,
+    "time_s": 3.6666667461395264,
+    "live": [
+      -0.0,
+      0.811503,
+      -0.0,
+      -0.584348
+    ],
+    "baked": [
+      -0.0,
+      -0.811503,
+      0.0,
+      0.584348
+    ]
+  },
+  "tolerances": {
+    "pos_m": 1e-05,
+    "rot_deg": 0.01,
+    "scale": 1e-05
+  },
+  "shot_mismatches": [],
+  "glb": "/tmp/kanca-e2-g6xp9rh5/KancaDemo.glb"
+}

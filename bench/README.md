@@ -1,0 +1,82 @@
+# Ölçüm harness'ı
+
+Kanca'nın kabul ölçütlerini (`docs/acceptance.md` §2) ölçen betikler. Her deney
+gerçek `dirty.KancaRuntime` sunucusunu 100 düğümlü bir sahne üzerinde çalıştırır
+ve sonucu `bench/results/` altına CSV olarak yazar.
+
+```bash
+python3 bench/harness/run.py --exp e1 --reps 5      # düzenleme → tel üzerinde kare
+python3 bench/harness/run.py --exp e3               # tam anlık görüntü vs delta
+python3 bench/harness/run.py --exp e4 --minutes 30   # soak (uzun: varsayılan 30 dk)
+```
+
+`--exp all`, E1 ve E3'ü koşar; soak 30 dakika sürdüğü için **asla** `all` içinde
+değildir. Blender yoksa harness `skip` (çıkış 3) verir.
+
+## Ne ölçülüyor (ve ne ölçülmüyor)
+
+**E1 — düzenleme → tel üzerinde kare.** Sunucu, 20 Hz'de bir prob nesnesini
+hareket ettirir ve her mutasyonu `CLOCK_MONOTONIC` ile damgalar. İstemci de
+gelen her `TRANSFORM`'u aynı saatle damgalar; ikisi Linux'ta sistem geneli
+olduğu için doğrudan karşılaştırılabilir. Gecikme, **her mutasyonun değerinin
+ilk kez görüldüğü an** olarak tanımlanır: bir düzenleme, ACK gelene kadar birkaç
+kez yeniden gönderilebilir; mükerrer kareleri saymak dağılımı şişirirdi.
+
+Ölçüm üç parçaya ayrılır: `server_ms` (algılama + kodlama + kuyruk),
+`transport_ms` (soket → istemci) ve bunların toplamı olan uçtan uca `p50_ms`.
+Ayrıca PING/PONG `rtt_ms` raporlanır.
+
+Kapsam **dışında** olanlar: istemci çizimi (Godot'un kare süresi), GPU, ağ
+gecikmesi (loopback), birden çok istemci. Yani bu sayı "düzenleme Godot'ta
+görünene kadar" değil, "düzenleme telde ne zaman hazır" sorusunun cevabıdır.
+
+**E3 — tam anlık görüntü vs delta.** Bağlantıdan sonraki ilk patlama (tam
+durum) ile, tek nesne hareket ederken geçen pencerenin baytları karşılaştırılır.
+`WELCOME` bir **başlangıç** işaretidir (bkz. `docs/protocol.md` §3.3), bu yüzden
+anlık görüntü boyutu "akış 150 ms sustuğunda" ölçülür. `ratio`, her düzenlemede
+tüm sahneyi yeniden gönderme politikasına göre kazançtır — agresif bir tabandır;
+asıl anlamlı sayı `delta_bytes_per_edit`.
+
+**E4 — soak.** Blender sürecinin RSS'i, düğüm/çerçeve sayaçları ve **ortada bir
+yeniden bağlanma**. Yeniden bağlanma özellikle önemli: istemci başına tutulan
+tablolar (mesh/transform/klip gönderim damgaları) eskiden bağlantı kopunca
+temizlenmiyordu.
+
+## İlk ölçüm (tek makine, loopback, 100+2 düğüm)
+
+| Deney | Ayar | Sonuç |
+|---|---|---|
+| E1 | 5 tekrar × 10 s, 20 Hz, ACK 50 ms | **p50 4.1 ms, p95 19.3 ms**, p99 52.4 ms, RTT 0.4 ms (n=969) |
+| E1 | aynı, ACK her karede | p50 4.2 ms, **p95 52.7 ms**, p99 53.1 ms (n=970) |
+| E3 | 10 s, 10 Hz | anlık görüntü **202 KiB**, **68 B/düzenleme**, oran ~3.0×10³ |
+| E4 | 60 s (doğrulama), 5 Hz, 1 yeniden bağlanma | RSS 353.7 → 355.4 MB (**+1.7 MB**) |
+
+Kabul eşiği p95 ≤ 100 ms; ölçülen 19.3 ms. E3'teki pencere bütçesinin %62'si
+`TRANSFORM`, %37'si `TIME_SYNC` (10 Hz sabit yük).
+
+## Bilinen sınırlar ve açık sorular
+
+- **E2 (canlı ↔ bake yakınsaması) yok.** "Aynı kare" için tolerans tanımı önce
+  protokol bölümünde kararlaştırılmalı; harness hazır olduğunda ölçülecek.
+- **LOD bant genişliği/kazanımı ölçülmedi.** LOD talep akışı hazır ama ölçüm
+  betiği yok; kabul ölçütündeki %20/%25 eşikleri açık.
+- **30 dakikalık soak koşulmadı**; 60 s'lik doğrulama yalnızca harness'ın
+  çalıştığını gösteriyor.
+- E1'in kuyruğu (p99 ≈ 53 ms) bir mutasyon periyoduna denk geliyor ve ACK her
+  karede gönderildiğinde p95 de aynı yere oturuyor. Mekanizma doğrulanmadı;
+  aday açıklama, sunucunun okuma iş parçacığının artan ACK trafiğiyle aynı
+  süreçte jitter üretmesi. Ölçmek için `--ack-interval` ve `BENCH_TICK`
+  çıktısı hazır.
+- Mutasyonlar 20 Hz'de tek bir prob nesnesinde yapılıyor; mesh yeniden
+  gönderimi tetiklenmiyor (geometri değişmiyor). Mesh ağır senaryo ayrı bir
+  deney olarak eklenmeli.
+
+## Dosyalar
+
+```
+bench/scene_bench.py            prosedürel benchmark sahnesi (N ikosfer + prob)
+bench/harness/blender_server.py sunucu tarafı: KancaRuntime + mutasyon + damgalar
+bench/harness/wire_client.py    protokol istemcisi: ACK, PING, kayıt
+bench/harness/run.py            orkestratör: süreç, eşleştirme, CSV, özet
+bench/results/*.csv             ölçüm çıktıları (sürümlenir)
+```

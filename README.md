@@ -4,7 +4,7 @@
 
 Kanca, Blender'da kurgulanan sinematik sahneleri çalışan bir Godot sahnesine yeniden yükleme olmadan aktarır; kamera kesmelerini ve NLA zamanlamasını korur; aynı sahneyi tek tıkla deterministik glTF + `cutscene.json` olarak dışa aktarır.
 
-> Durum: **çalışan prototip** (Ekim 2026). Canlı senkronizasyon çekirdeği, LOD, bake ve Godot çalışma-zamanı istemcisi uçtan uca çalışıyor; ölçüm harness'ı ve tez yazımı sıradaki adım.
+> Durum: **çalışan prototip** (Ekim 2026). Canlı senkronizasyon çekirdeği, LOD, bake ve Godot çalışma-zamanı istemcisi uçtan uca çalışıyor; ölçüm harness'ı (E1/E3/E4) koşuyor. Canlı↔bake yakınsaması (E2), LOD kazancı ve 30 dakikalık soak sıradaki adım.
 
 ## Neden?
 
@@ -139,6 +139,29 @@ Blender tarafı: `kanca.preferences` içinde port, otomatik başlatma, LOD üret
 
 `tests/smoke.sh` çıktısı `passed=N skipped=N failed=0` ile bitmelidir; Blender veya Godot yoksa ilgili süit `skip` olur, diğerleri yine çalışır.
 
+## Ölçüm
+
+Kabul ölçütlerini (`docs/acceptance.md` §2) ölçen harness `bench/` altındadır; tanımlar
+ve sınırlar `bench/README.md`'de.
+
+```bash
+python3 bench/harness/run.py --exp e1 --reps 5     # düzenleme → tel üzerinde kare
+python3 bench/harness/run.py --exp e3              # tam anlık görüntü vs delta
+python3 bench/harness/run.py --exp e4 --minutes 30 # soak (uzun)
+```
+
+İlk ölçüm (tek makine, loopback, 100 düğüm, 20 Hz düzenleme):
+
+| Deney | Sonuç |
+|---|---|
+| E1 gecikme | p50 **4.1 ms**, p95 **19.3 ms** (kabul: p95 ≤ 100 ms), RTT 0.4 ms |
+| E1 (ACK her karede) | p50 4.2 ms, p95 52.7 ms — 50 ms'lik ACK toplaması kuyruğu küçültüyor |
+| E3 bant genişliği | tam durum 202 KiB, delta **68 B/düzenleme** |
+| E4 soak (60 s doğrulama) | RSS +1.7 MB, 1 yeniden bağlanma |
+
+E2 (canlı↔bake yakınsaması) ve LOD kazancı henüz ölçülmedi; tanımları netleşmeden
+sayı üretmemek için bilinçli olarak açık bırakıldı.
+
 ## Repo düzeni
 
 ```
@@ -148,7 +171,8 @@ godot_addon/addons/kanca/  Godot eklentisi (runtime/, plugin, import/)
 protocol/                  schema.json + golden vektörler
 demo/blender/              Prosedürel demo sahnesi
 demo/godot_project/        Çalışan demo (addons/kanca → symlink)
-tests/                     Codec, Blender, entegrasyon, smoke.sh
+tests/                     Codec, Blender, entegrasyon, bake, smoke.sh
+bench/                     Ölçüm harness'ı (E1 gecikme, E3 bant genişliği, E4 soak)
 docs/                      Tanım, protokol, kabul ölçütleri, 2209-A analizi
 evrak/tez/                 LaTeX tez kaynakları (thesis/ yalnızca plan notu)
 ```

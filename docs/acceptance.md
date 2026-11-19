@@ -27,6 +27,12 @@ Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları t
 
 > Bu eşikler ön-kayıtlıdır. Tutmazsa sonuç yine raporlanır; kabul için tek koşul ölçümün dürüst ve tekrarlanabilir olmasıdır.
 
+**İlk ölçüm (E1/E3).** Tek makine, loopback, 102 düğüm, 20 Hz düzenleme:
+uçtan uca gecikme p50 4.1 ms / p95 19.3 ms (eşik ≤ 100 ms); tam durum 202 KiB,
+delta 68 B/düzenleme (eşik ≥ 3×, model bazlı oran ~3.0×10³).
+Henüz ölçülmeyenler: kesme zamanlama hatası, LOD üçgen/bant genişliği kazanımı,
+bake süresi, 30 dk soak. Tanımlar ve sınırlar: `bench/README.md`.
+
 ## 3. Kararlılık ve kalite
 
 - [x] `tests/smoke.sh` temiz checkout'ta yeşil.

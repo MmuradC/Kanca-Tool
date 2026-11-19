@@ -156,11 +156,12 @@ python3 bench/harness/run.py --exp e4 --minutes 30 # soak (uzun)
 |---|---|
 | E1 gecikme | p50 **4.1 ms**, p95 **19.3 ms** (kabul: p95 ≤ 100 ms), RTT 0.4 ms |
 | E1 (ACK her karede) | p50 4.2 ms, p95 52.7 ms — 50 ms'lik ACK toplaması kuyruğu küçültüyor |
+| E2 canlı ↔ bake | kesme uyuşmazlığı 0; konum/ölçek hatası 0, dönüş 9.7×10⁻⁶° |
 | E3 bant genişliği | tam durum 202 KiB, delta **68 B/düzenleme** |
 | E4 soak (60 s doğrulama) | RSS +1.7 MB, 1 yeniden bağlanma |
 
-E2 (canlı↔bake yakınsaması) ve LOD kazancı henüz ölçülmedi; tanımları netleşmeden
-sayı üretmemek için bilinçli olarak açık bırakıldı.
+LOD kazancı (üçgen/bant genişliği) ve 30 dakikalık soak henüz ölçülmedi; tanımları
+netleşmeden sayı üretmemek için bilinçli olarak açık bırakıldı.
 
 ## Repo düzeni
 

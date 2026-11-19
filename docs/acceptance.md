@@ -12,7 +12,9 @@ Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları t
 - [x] **Bake:** `.glb` + `cutscene.json` üretilir; Godot import sonrası sahne oynar.
       Kanıt: `tests/bake/check_bake.py` (GLB'de animasyon + `kanca_id` extras, yan dosya tutarlılığı,
       `KancaBakedPlayer`ın eklenmesi, animasyonların tek klipte birleşmesi, 4 kesme sınırında kamera ve poz eşleşmesi).
-- [ ] **LOD:** Yakın→uzak kamera hareketinde seviye değişir; üçgen sayısı düşer; geçiş sayısı sınırlı.
+- [x] **LOD:** Yakın→uzak kamera hareketinde seviye değişir; üçgen sayısı düşer; geçiş sayısı sınırlı.
+      Kanıt: E5 (üçgen −65 %, bayt −64.9 %), `live-roundtrip` (istemci talan seviye değişimi, `lod1=1`),
+      `blender-pipeline` (LOD1 üretimi). Histerezis geçiş sayısı ölçülmedi.
 - [ ] **Yeniden bağlanma:** Godot istemcisi kapatılıp açıldığında sahne doğru duruma gelir; yinelenen düğüm oluşmaz.
 
 ## 2. Performans kabulü
@@ -32,9 +34,9 @@ Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları t
 **İlk ölçüm (E1/E2/E3).** Tek makine, loopback, 102 düğüm, 20 Hz düzenleme:
 uçtan uca gecikme p50 4.1 ms / p95 19.3 ms (eşik ≤ 100 ms); tam durum 202 KiB,
 delta 68 B/düzenleme (eşik ≥ 3×, model bazlı oran ~3.0×10³); canlı↔bake yakınsaması
-kesmede ve pozda float32 gürültüsü düzeyinde.
-Henüz ölçülmeyenler: kesme zamanlama hatası, LOD üçgen/bant genişliği kazanımı,
-bake süresi, 30 dk soak. Tanımlar ve sınırlar: `bench/README.md`.
+kesmede ve pozda float32 gürültüsü düzeyinde; LOD üçgen −65 %, bayt −64.9 %
+(eşikler %20 / %25).
+Henüz ölçülmeyenler: kesme zamanlama hatası, bake süresi, 30 dk soak. Tanımlar ve sınırlar: `bench/README.md`.
 
 ## 3. Kararlılık ve kalite
 

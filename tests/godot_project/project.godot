@@ -1,0 +1,8 @@
+; Kanca protocol conformance test project.
+; Run: godot --headless --path tests/godot_project --script res://protocol_conformance.gd -- --golden <abs path>/protocol/golden/vectors.json
+config_version=5
+
+[application]
+
+config/name="Kanca Codec Tests"
+config/features=PackedStringArray("4.7")

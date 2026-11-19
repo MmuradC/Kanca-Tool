@@ -35,8 +35,8 @@ Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları t
 uçtan uca gecikme p50 4.1 ms / p95 19.3 ms (eşik ≤ 100 ms); tam durum 202 KiB,
 delta 68 B/düzenleme (eşik ≥ 3×, model bazlı oran ~3.0×10³); canlı↔bake yakınsaması
 kesmede ve pozda float32 gürültüsü düzeyinde; LOD üçgen −65 %, bayt −64.9 %
-(eşikler %20 / %25).
-Henüz ölçülmeyenler: kesme zamanlama hatası, bake süresi, 30 dk soak. Tanımlar ve sınırlar: `bench/README.md`.
+(eşikler %20 / %25); bake 0.13 s (eşik ≤ 15 s).
+Henüz ölçülmeyenler: kesme zamanlama hatası ve 30 dk soak. Tanımlar ve sınırlar: `bench/README.md`.
 
 ## 3. Kararlılık ve kalite
 

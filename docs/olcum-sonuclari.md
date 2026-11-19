@@ -14,7 +14,7 @@ yeniden üretim komutu var. Sayılar tek makinede, loopback üzerinde alınmış
 | LOD bant genişliği azalması | ≥ %25 | **−64.9 %** (538 → 189 KiB) | ✅ |
 | Canlı ↔ bake kesme listesi | birebir | **0 uyuşmazlık**; poz hatası float32 gürültüsü | ✅ |
 | Kesme zamanlama hatası | ≤ 1 kare | ölçülmedi | ⏳ |
-| Bake süresi | ≤ 15 s | ölçülmedi (bake ~0.12 s sürüyor, ölçüm betiği yok) | ⏳ |
+| Bake süresi | ≤ 15 s | **0.13 s** (demo sahnesi, 18 düğüm, 4 kesme) | ✅ |
 | 30 dk soak | istisna yok, RSS < +50 MB | koşuluyor | ⏳ |
 
 ## Gecikme (E1)
@@ -72,6 +72,7 @@ Demo sahnesi, 4 kesme, 3 animasyonlu düğüm, 274 glTF anahtarı:
 | Konum hatası | 0 |
 | Ölçek hatası | 0 |
 | Dönüş hatası (en büyük) | 9.7×10⁻⁶° |
+| Bake süresi | 0.126 s (eşik ≤ 15 s) |
 
 Karşılaştırma glTF anahtar zamanlarında yapılır: dışa aktarıcı anahtarların bir
 kısmını atıyor (96 → 55), anahtarlar arasında karşılaştırmak "aynı hareket mi"

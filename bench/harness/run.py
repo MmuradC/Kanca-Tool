@@ -314,6 +314,7 @@ def run_e2(args: argparse.Namespace) -> int:
             "max_pos_m": float(fields.get("max_pos_m", -1)),
             "max_rot_deg": float(fields.get("max_rot_deg", -1)),
             "max_scale": float(fields.get("max_scale", -1)),
+            "bake_seconds": float(fields.get("bake_s", -1)),
         }
         path = write_csv(f"e2-convergence{args.label}.csv", [row])
     finally:
@@ -322,11 +323,11 @@ def run_e2(args: argparse.Namespace) -> int:
     passed = line.split()[1] == "ok"
     print(
         "E2 %s shots=%d mismatches=%d animated=%d samples=%d max_pos_m=%.3g "
-        "max_rot_deg=%.3g max_scale=%.3g csv=%s"
+        "max_rot_deg=%.3g max_scale=%.3g bake_s=%.3f csv=%s"
         % (
             "ok" if passed else "fail",
             row["shots"], row["shot_mismatches"], row["animated"], row["samples"],
-            row["max_pos_m"], row["max_rot_deg"], row["max_scale"], path,
+            row["max_pos_m"], row["max_rot_deg"], row["max_scale"], row["bake_seconds"], path,
         )
     )
     return 0 if passed else 2

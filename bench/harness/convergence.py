@@ -238,17 +238,18 @@ def main() -> int:
             },
             "shot_mismatches": shot_mismatches,
             "glb": str(result["glb"]),
+            "bake_seconds": float(result["seconds"]),
         },
         indent=2,
     )
     (out_dir / "e2-convergence.json").write_text(detail, encoding="utf-8")
     print(
         "E2 %s shots=%d mismatches=%d animated=%d samples=%d "
-        "max_pos_m=%.3g max_rot_deg=%.3g max_scale=%.3g worst=%s json=%s"
+        "max_pos_m=%.3g max_rot_deg=%.3g max_scale=%.3g bake_s=%.3f worst=%s json=%s"
         % (
             "ok" if ok else "fail",
             len(live_shots), len(shot_mismatches), len(live_clips), compared,
-            max_pos, max_rot, max_scale, worst_node or "-",
+            max_pos, max_rot, max_scale, float(result["seconds"]), worst_node or "-",
             out_dir / "e2-convergence.json",
         ),
         flush=True,

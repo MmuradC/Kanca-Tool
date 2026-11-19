@@ -29,5 +29,6 @@
     "scale": 1e-05
   },
   "shot_mismatches": [],
-  "glb": "/tmp/kanca-e2-g6xp9rh5/KancaDemo.glb"
+  "glb": "/tmp/kanca-e2-dw7q9bn3/KancaDemo.glb",
+  "bake_seconds": 0.12637727000037557
 }

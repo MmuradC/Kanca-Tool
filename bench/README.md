@@ -67,7 +67,7 @@ temizlenmiyordu.
 |---|---|---|
 | E1 | 5 tekrar × 10 s, 20 Hz, ACK 50 ms | **p50 4.1 ms, p95 19.3 ms**, p99 52.4 ms, RTT 0.4 ms (n=969) |
 | E1 | aynı, ACK her karede | p50 4.2 ms, **p95 52.7 ms**, p99 53.1 ms (n=970) |
-| E2 | demo sahnesi, 4 kesme / 3 animasyon | kesme uyuşmazlığı **0**, konum/ölçek hatası **0**, dönüş **9.7×10⁻⁶°** (274 anahtar) |
+| E2 | demo sahnesi, 4 kesme / 3 animasyon | kesme uyuşmazlığı **0**, konum/ölçek hatası **0**, dönüş **9.7×10⁻⁶°** (274 anahtar); bake **0.13 s** |
 | E3 | 10 s, 10 Hz | anlık görüntü **202 KiB**, **68 B/düzenleme**, oran ~3.0×10³ |
 | E5 | 20 mesh × 320 üçgen, tek LOD seviyesi (oran 0.35) | üçgen 6400 → 2240 (**−65 %**), bayt 538 → 189 KiB (**−64.9 %**), boş yanıt 0 |
 | E4 | 60 s (doğrulama), 5 Hz, 1 yeniden bağlanma | RSS 353.7 → 355.4 MB (**+1.7 MB**) |

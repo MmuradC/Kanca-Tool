@@ -1,0 +1,52 @@
+% ---------------------------------------------------------------------------
+% Kanca — Blender'dan Godot'a canlı sinematik senkronizasyon
+%
+% Tek başına derleme sarmalayıcısı. Okul şablonu kullanıldığında bölüm
+% dosyaları şablonun chapters/ klasörüne taşınır ve kaynakça satırları
+% şablonun kendi düzenine göre uyarlanır.
+%
+%   latexmk -pdf main.tex        (biber dahil)
+%
+% Gereksinimler: TeX Live (babel-turkish, biblatex-ieee, biber).
+% ---------------------------------------------------------------------------
+
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[turkish]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[backend=biber,style=ieee]{biblatex}
+
+\addbibresource{kaynakca.bib}
+
+\graphicspath{{../gorseller/}}
+
+% Kaynak kod listeleri: ince çerçeve, küçük tek aralıklı yazı.
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  rulecolor=\color{black!40},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+}
+
+\begin{document}
+
+\input{bolum-giris}
+\input{bolum-arka-plan}
+\input{bolum-tasarim}
+\input{bolum-gercekleme}
+
+\printbibliography[title={Kaynakça}]
+
+\end{document}

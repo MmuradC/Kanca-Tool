@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Kanca">
+  <title>Kanca — işaret</title>
+  <g transform="translate(-11 21)">
+    <g fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="butt">
+      <circle cx="110" cy="40" r="13" stroke-width="6"/>
+      <path d="M110 53 L110 150 A34 34 0 0 0 178 150 L171 122" stroke-width="12"/>
+    </g>
+    <path d="M165 122 L177 123 L161 99 Z" fill="#000000"/>
+    <path d="M173 115 L181 116 L170 106 Z" fill="#000000"/>
+  </g>
+</svg>

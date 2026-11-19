@@ -1,0 +1,432 @@
+% ---------------------------------------------------------------------------
+% 3. Gereksinimler ve Mimari Tasarım
+% ---------------------------------------------------------------------------
+
+\chapter{Gereksinimler ve Mimari Tasarım}
+\label{ch:tasarim}
+
+İkinci bölüm, mevcut araçların canlılık ile zaman sadakatini aynı protokolde
+birleştirmediğini göstermiştir. Bu bölüm, o boşluğu dolduran mimarinin
+gereksinimlerini tanımlar ve tasarım kararlarını alternatifleriyle birlikte
+tartışır. Amaç, dördüncü bölümdeki gerçeklemenin her parçasının önce bir
+gereksinime, sonra bir tasarım kararına bağlanabilmesidir.
+
+\section{Aktörler ve kullanım senaryoları}
+\label{sec:senaryolar}
+
+Sistem üç aktör tarafından kullanılır. \textbf{Sanatçı}, Blender'da sahneyi
+ve kamera hareketlerini kurgular; sonucu oyunun içinde görmek ister.
+\textbf{Geliştirici}, Godot tarafında oyun kodunu yazar; canlı
+senkronizasyonun kendi düğümlerine ve betiklerine dokunmasını istemez.
+\textbf{Teknik yönetmen} (küçük stüdyolarda genellikle sanatçı ve
+geliştiricinin aynı kişi olduğu rol), bake çıktısını sürümler ve teslim
+eder. Kanca'nın tasarımı, bu üç rolün aynı makinede ve aynı anda
+çalışabileceği varsayımına dayanır.
+
+Beş kullanım senaryosu tanımlanmıştır:
+
+\begin{enumerate}
+  \item \textbf{S1 --- Canlı düzenleme:} Sanatçı bir nesneyi taşır veya
+        mesh'ini değiştirir; değişiklik, Godot sahnesi yeniden yüklenmeden
+        görünür.
+  \item \textbf{S2 --- Zamanlama:} Sanatçı animasyonu oynatır, bir kamera
+        kesmesini taşır veya NLA şeridini kısaltır; Godot'ta aynı karede
+        doğru kamera etkinleşir.
+  \item \textbf{S3 --- Uzaklaşma:} İnceleme kamerası bir nesneden uzaklaşır;
+        istemci nesnenin ekrandaki boyutuna göre alt seviye ister ve bant
+        genişliğini düşürür.
+  \item \textbf{S4 --- Bake:} Teknik yönetmen sahneyi tek komutla GLB ve yan
+        dosyaya aktarır; Godot'ta içe aktarılan sahne aynı kesme
+        zamanlamasıyla oynar.
+  \item \textbf{S5 --- Kopma:} Sunucu veya istemci yeniden başlar; bağlantı
+        kurulduğunda sahne yinelenen düğüm olmadan doğru duruma döner.
+\end{enumerate}
+
+Her senaryo, aşağıdaki gereksinimlerden en az birini doğrudan sınar. S1 ve
+S2 tezin ana iddiasını; S3 ölçeklenebilirliği; S4 hibrit çıktıyı; S5
+dayanıklılığı temsil eder.
+
+\section{Gereksinimler}
+\label{sec:gereksinimler}
+
+Gereksinimler işlevsel (R) ve işlevsel olmayan (N) olarak ayrılmıştır.
+İşlevsel gereksinimler sistemin \emph{ne} yapacağını, işlevsel olmayanlar
+\emph{hangi kalitede} yapacağını tanımlar.
+
+\subsection{İşlevsel gereksinimler}
+\label{sec:islevsel-gereksinimler}
+
+\begin{enumerate}
+  \item \textbf{R1 --- İlk tam durum:} Bağlantı kurulduğunda istemci,
+        sunucudaki tüm düğümleri, materyalleri, ışıkları, kameraları,
+        klipleri ve kesme listesini alır.
+  \item \textbf{R2 --- Artımlı güncelleme:} Sonraki güncellemeler yalnızca
+        değişen düğüm ve özellikleri taşır; aynı revizyonun yeniden
+        uygulanması sahneyi değiştirmez (idempotent).
+  \item \textbf{R3 --- Kararlı kimlik:} Her düğüm, oturumlar arasında
+        değişmeyen bir \texttt{kanca\_id} taşır; istemci bu kimliği
+        \texttt{NodePath}'e eşler ve düğümü yeniden oluşturmaz.
+  \item \textbf{R4 --- Animasyon:} Klipler bir kez, sahne FPS'inde
+        örneklenmiş olarak gönderilir; istemci klibi yerel oynatır ve
+        \texttt{TIME\_SYNC} ile hizalar.
+  \item \textbf{R5 --- Kesme zamanlaması:} Kesme listesi kare, saniye,
+        kamera kimliği ve adıyla taşınır; istemci doğru karede doğru
+        kamerayı etkinleştirir.
+  \item \textbf{R6 --- LOD:} İstemci, ekran-uzayı büyüklüğüne göre alt
+        seviye ister; sunucu istenen varyantı üretir, üretemiyorsa boş
+        yanıt döner.
+  \item \textbf{R7 --- Bake:} Sistem, canlı yolla aynı sahne modelinden GLB
+        ve \texttt{cutscene.json} üretir; Godot içe aktarması kesme
+        listesini kurar.
+  \item \textbf{R8 --- Yeniden bağlanma:} İstemci son gördüğü nesli bildirir;
+        sunucu nesil uyuşmuyorsa tam durum gönderir, uyuşuyorsa yalnızca
+        farkı gönderir.
+  \item \textbf{R9 --- Hata toleransı:} Bozuk çerçeve, bilinmeyen opcode
+        veya geçersiz payload bağlantıyı düşürmez; istemci hatayı raporlar
+        ve akış devam eder.
+  \item \textbf{R10 --- Sınanabilirlik:} Protokolün iki dildeki
+        gerçeklemesi aynı golden vektörlerle bayt düzeyinde sınanır.
+\end{enumerate}
+
+\subsection{İşlevsel olmayan gereksinimler}
+\label{sec:islevsel-olmayan}
+
+\begin{enumerate}
+  \item \textbf{N1 --- Gecikme:} Loopback'te düzenleme ile görünür sonuç
+        arasındaki p95 gecikme $100$\,ms'nin altındadır.
+  \item \textbf{N2 --- Bant genişliği:} 100 düğümlü sahnede delta akışı,
+        tam anlık görüntüye göre en az üç kat daha az bayt üretir.
+  \item \textbf{N3 --- Ölçek:} Sistem 1000 düğüm ve yaklaşık bir milyon
+        üçgenlik sahneyi çökmadan işler.
+  \item \textbf{N4 --- Kararlılık:} 30 dakikalık sürekli çalışmada bellek
+        artışı $50$\,MB'ın altında kalır; düğüm sızıntısı olmaz.
+  \item \textbf{N5 --- Taşınabilirlik:} Blender 5.2 LTS ve Godot 4.7
+        üzerinde çalışır; işletim sistemi bağımlılığı yalnızca süreç
+        yönetimindedir.
+  \item \textbf{N6 --- Bakım:} Tüm \texttt{bpy} erişimi tek adaptörde,
+        protokol codec'i motor API'sinden bağımsızdır.
+  \item \textbf{N7 --- Gözlemlenebilirlik:} Ölçüm verisi HUD'dan değil,
+        protokol olay kaydından üretilir; her mesaj sıra numarası ve zaman
+        damgası taşır.
+  \item \textbf{N8 --- Lisans:} Kod MIT, demo varlıkları CC0 lisanslıdır;
+        üçüncü taraf varlık kullanılmaz.
+\end{enumerate}
+
+Tablo~\ref{tab:izlenebilirlik}, gereksinimleri araştırma sorularına ve
+gerçekleme modüllerine bağlar. Boş hücre bırakılmamıştır; bir gereksinim
+hangi soruya hizmet ettiği ve hangi modülde karşılandığı bilinmeden
+kapsama alınmaz.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    Gereksinim & Araştırma sorusu & Gerçekleme \\
+    \midrule
+    R1, R8 & ARQ1 & \texttt{server.py}, \texttt{kanca\_runtime.gd} \\
+    R2, R3 & ARQ2 & \texttt{dirty.py}, \texttt{registry.gd}, \texttt{applier.gd} \\
+    R4, R5 & ARQ1 & \texttt{anim.py}, \texttt{shots.py}, \texttt{director.gd} \\
+    R6 & ARQ3 & \texttt{lod.py}, \texttt{lod\_manager.gd} \\
+    R7 & ARQ1 & \texttt{bake.py}, \texttt{bake\_post\_import.gd} \\
+    R9, R10 & ARQ2 & \texttt{protocol.py}, \texttt{protocol.gd}, \texttt{tests/} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Gereksinim--araştırma sorusu--modül izlenebilirliği.}
+  \label{tab:izlenebilirlik}
+\end{table}
+
+\section{Mimari genel bakış}
+\label{sec:mimari-tasarim}
+
+Kanca iki ayrı işletim sistemi sürecinden oluşur: Blender (sunucu) ve Godot
+(istemci). Süreçler arasında paylaşılan bellek yoktur; tek iletişim yolu
+TCP soketidir. Bu tercih, iki uygulamanın farklı sürüm ve eklenti
+kümeleriyle çalışabilmesini ve biri çöktüğünde diğerinin ayakta kalmasını
+sağlar. Mimari dört katmandır (Şekil~\ref{fig:mimari}):
+
+\begin{enumerate}
+  \item \textbf{Blender eklentisi:} depsgraph geri çağrılarıyla kirlenen
+        düğümleri işaretler, 30\,Hz'te birleştirir, serileştirir ve yayınlar.
+  \item \textbf{Tel protokolü:} uzunluk-önekli ikili çerçeveler, düğüm
+        başına revizyon, ACK, öncelik sınıfları ve zaman senkronizasyonu.
+  \item \textbf{Godot istemcisi:} bağlantıyı yönetir; gelen veriyi mevcut
+        düğümlere uygular; klipleri ve kesmeleri oynatır; LOD isteklerini
+        üretir.
+  \item \textbf{Bake yolu:} aynı sahne modelini headless Blender'da GLB ve
+        yan dosyaya yazar; Godot içe aktarması kesme listesini kurar.
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{05-mimari.png}
+  \caption{Kanca'nın iki süreçli mimarisi. Sol: Blender eklentisi ve thread
+  modeli. Orta: tel protokolünün çerçeve yapısı, güvenilirlik kuralı ve akış
+  sınıfları. Sağ: Godot çalışma-zamanı bileşenleri.}
+  \label{fig:mimari}
+\end{figure}
+
+Tasarımın dört ilkesi vardır. Birincisi, \emph{tek sahne modeli}: canlı yol
+da bake yolu da aynı anlık görüntü, klip ve kesme fonksiyonlarını kullanır;
+fark yalnızca taşıma biçimidir. İkincisi, \emph{ana thread kuralı}:
+\texttt{bpy} yalnızca ana thread'de çağrılır; ağ işi ayrı thread'lere
+bırakılır. Üçüncüsü, \emph{idempotent uygulama}: aynı mesajın iki kez
+gelmesi sahneyi bozmaz; bu, ACK tabanlı yeniden gönderimin ön koşuludur.
+Dördüncüsü, \emph{görünür hata}: bilinmeyen opcode veya bozuk payload
+sessizce yutulmaz; \texttt{ERROR} mesajı ve günlük kaydı üretir.
+
+\section{Sahne veri modeli}
+\label{sec:veri-modeli}
+
+Sahne modeli, düğümlerin ve zaman verisinin ortak temsilidir. Bir düğüm şu
+alanları taşır: kararlı kimlik (\texttt{node\_id}), tür (mesh, ışık, kamera,
+boş), yerel dönüşüm (konum, dönüş, ölçek), ebeveyn kimliği ve türe özgü
+payload. Tür başına ayrı revizyon tutulur; böylece bir ışığın parlaklığı
+değiştiğinde mesh revizyonu artmaz.
+
+Kimlik, Blender'daki nesne adına veya işaretçi adresine dayanmaz. Ad
+değişikliği kimliği bozmamalı, aynı adı taşıyan iki nesne çakışmamalıdır.
+Bu nedenle kimlik, nesne ilk görüldüğünde ada dayalı bir CRC32 ile üretilen,
+32 bitlik ve nesneye özel bir özellik olarak saklanan bir tam sayıdır. Ad
+sonradan değişse de değer korunur; CRC32 çakışması tuz (salt) ile
+deterministik olarak çözülür. İstemci tarafında \texttt{KancaRegistry}, bu
+tam sayıyı bir \texttt{NodePath}'e eşler; eşleme yoksa düğüm oluşturulur,
+varsa yerinde güncellenir.
+
+Zaman verisi iki türdür. \textbf{Klip}, bir veya daha fazla düğümün
+kanallarını sahne FPS'inde örneklenmiş zaman damgaları ve değerler olarak
+taşır; içeriği bir özetle damgalanır ve aynı özet yeniden gönderilmez.
+\textbf{Kesme listesi}, artan sırada kesme kayıtlarından oluşur; her kayıt
+kare numarası, saniye cinsinden zaman, kamera kimliği ve adı içerir. Liste
+tam olarak bir kez gönderilir; değiştiğinde yeni liste eskisinin yerine
+geçer. İstemci listeyi zamana göre ikili aramayla tarar.
+
+Oturum kimliği (\texttt{generation}), sunucunun her başlatılışında artan bir
+sayaçtır. İstemci \texttt{HELLO} içinde son gördüğü nesli bildirir. Nesil
+aynıysa sunucu yalnızca ACK edilmemiş farkları gönderir; farklıysa
+\texttt{SCENE\_RESET} ile önceki sahneyi geçersiz kılar ve tam durumu
+yayınlar. Bu kural, yeniden bağlanmayı ayrı bir protokol kolu olmaktan
+çıkarır.
+
+\section{Tel protokolü tasarımı}
+\label{sec:protokol-tasarim}
+
+\subsection{Çerçeveleme}
+\label{sec:cerceve-tasarim}
+
+Protokol, TCP üzerinde küçük-endian ikili çerçeveler kullanır. Her çerçeve
+dört alandan oluşur: \texttt{u32 length}, \texttt{u16 opcode},
+\texttt{u32 seq} ve \texttt{length - 6} baytlık payload. Uzunluk alanı
+opcode ve seq'i de sayar; alıcı tek okumada çerçevenin tamamını ayırabilir.
+Payload üst sınırı 16\,MiB'dir; bu sınır, bozuk bir uzunluk alanının
+belleği tüketmesini engeller. Sıra numarası tanılama ve kayıt içindir;
+güvenilirlik sıra numarasına değil, revizyon/ACK mekanizmasına dayanır.
+
+İkili biçim, JSON'a göre daha az bayt ve daha öngörülebilir kodlama
+maliyeti sunar. Sayısal diziler (konum, normal, indeks) JSON'da metne
+dönüştürülürken hem şişer hem de kayan nokta duyarlılığı kaybeder. Bununla
+birlikte JSON codec, hata ayıklama için yararlı bir karşılaştırma noktası
+olarak stretch kapsamına alınmıştır.
+
+\subsection{Opcode'lar ve mesaj sınıfları}
+\label{sec:opcode}
+
+Opcode'lar üç işlevsel gruba ayrılır (Tablo~\ref{tab:opcode}). Gruplama
+yalnızca belge düzeni değildir; yazıcı kuyruklarının öncelik sınıflarını da
+belirler. Control sınıfı önceliklidir; bulk sınıfı sınırlı bir kuyrukta
+çalışır ve düşen çerçeve, ACK tabanlı yeniden üretimle telafi edilir.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    Sınıf & Opcode'lar & İşlev \\
+    \midrule
+    El sıkışma & HELLO, HELLO\_ACK, WELCOME, SCENE\_RESET &
+      Sürüm, nesil ve ilk durum \\
+    Sahne & NODE\_UPSERT, NODE\_REMOVE, TRANSFORM, MESH\_REPLACE,
+      LIGHT, CAMERA, MATERIAL & Düğüm ve özellik güncellemeleri \\
+    Zaman & SHOTS, CLIP, TIME\_SYNC, PLAYSTATE &
+      Kesme listesi, klipler ve oynatma durumu \\
+    LOD & LOD\_REQUEST, LOD\_VARIANT & İstemci talebi ve varyant yanıtı \\
+    Denetim & ACK, ERROR, PING, PONG, BYE &
+      Onay, hata, gecikme ölçümü ve kapanış \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Opcode grupları ve işlevleri.}
+  \label{tab:opcode}
+\end{table}
+
+\subsection{El sıkışma ve nesil}
+\label{sec:el-sikisma-tasarim}
+
+Bağlantı dört adımda kurulur (Şekil~\ref{fig:el-sikisma}). İstemci
+\texttt{HELLO} ile sürüm aralığını, istemci UUID'sini ve son gördüğü nesli
+bildirir. Sunucu \texttt{HELLO\_ACK} ile sürüm, FPS ve sahne adını döner;
+ardından nesil uyuşmuyorsa \texttt{SCENE\_RESET}, ardından \texttt{SHOTS}
+ve \texttt{WELCOME} gönderir. Son adımda tam durum yayınlanır: düğümler,
+mesh'ler, materyaller, ışıklar, kameralar ve klipler.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{06-el-sikisma.png}
+  \caption{El sıkışma ve kararlı durumdaki mesaj akışı. Renkler mesaj
+  sınıflarını gösterir; her ok bir çerçevedir.}
+  \label{fig:el-sikisma}
+\end{figure}
+
+Sürüm müzakeresi \texttt{MAJOR.MINOR.PATCH} biçimindedir. Major farkı
+bağlantıyı reddeder; minor farkı geriye uyumlu kabul edilir. Böylece
+Blender ve Godot eklentileri ayrı ayrı güncellenebilir; yalnızca kırıcı bir
+değişiklikte birlikte yükseltme gerekir.
+
+\subsection{Revizyon, ACK ve birleştirme}
+\label{sec:revizyon-tasarim}
+
+Her düğüm ve tür çifti için sunucu iki değer tutar: son üretilen revizyon ve
+son ACK edilen revizyon. Yeni bir değişiklik geldiğinde üretilen revizyon
+artar; birleştirme, ACK edilmemiş revizyonun üzerine yazar. Gönderim
+sırasında fark, son gönderilene göre değil, \emph{son ACK edilene} göre
+üretilir. Bu kural üç durumu tek mekanizmayla çözer: paket kaybı, geri
+baskıda düşen bulk mesajı ve yeniden bağlanma.
+
+ACK mesajı düğüm kimliğini, türü ve uygulanan revizyonu taşır. İstemci bir
+payload'ı henüz oluşmamış bir düğüme ait olduğu için bekletirse ACK'i
+uygulamadan sonra gönderir. Aksi hâlde sunucu, hiç uygulanmamış bir
+revizyonu teslim edilmiş sayardı. Bu ayrıntı, sıra korumasıyla birlikte
+anlam kazanır: \texttt{NODE\_UPSERT} her zaman ilgili
+\texttt{MESH\_REPLACE}'ten önce gider.
+
+\subsection{Öncelik ve sıra}
+\label{sec:oncelik-tasarim}
+
+Yazıcı iki mantıksal kuyruk kullanır: control (transform, kamera, zaman,
+kesme) ve bulk (mesh, materyal, klip). Control kuyruğu 2048, bulk kuyruğu 64
+çerçeve kapasitelidir. Control kuyruğu dolduğunda en eski çerçeve atılır;
+bulk kuyruğu dolduğunda yeni çerçeve düşürülür ve sayaç artar. Düşen bulk
+çerçevesi kalıcı kayıp değildir: ACK tablosu son uygulanan revizyonu
+tuttuğu için en güncel revizyon sonraki turda yeniden üretilir. İki kuyruk
+ayrı olsa da yazıcı küresel giriş sırasını korur: bir bulk çerçeve,
+kendisinden önce kuyruğa giren control çerçevesini geçemez.
+
+\subsection{Zaman senkronizasyonu}
+\label{sec:zaman-tasarim}
+
+Sunucu 10\,Hz'te \texttt{TIME\_SYNC} yayınlar: sahne zamanı, kare numarası,
+oynatma hızı ve oynatma durumu. İstemci 1\,Hz'te \texttt{PING} gönderir;
+\texttt{PONG} gidiş-dönüş süresi üstel hareketli ortalamayla izlenir. RTT/2
+saat farkı için başlangıç kestirimi olarak kullanılır; asıl hizalama
+\texttt{TIME\_SYNC} içindeki sahne zamanına göre yapılır. Fark 40\,ms'nin
+altındaysa taban zaman, hatanın \%20'si kadar kaydırılarak yumuşakça
+düzeltilir; üzerindeyse animasyon hedefe sert biçimde konumlanır. İki mod,
+küçük sapmaları görünür sıçrama üretmeden kapatırken büyük sapmaların
+birikmesini engeller.
+
+\section{LOD tasarımı}
+\label{sec:lod-tasarim}
+
+LOD kararı istemcide verilir. İstemci her düğüm için görünür yarıçapı
+hesaplar:
+
+\begin{equation}
+  r_{px} = \frac{r_{w} \cdot H_{vp}}
+                {2 \tan(\mathrm{fov}/2) \cdot d}
+  \label{eq:lod-yaricap}
+\end{equation}
+
+Burada $r_{w}$ düğümün eksen-hizalı sınır kutusundan türetilen dünya-uzayı
+yarıçapı, $H_{vp}$ mantıksal viewport yüksekliği, $d$ kamera ile düğüm
+merkezi arasındaki uzaklıktır. Eşik 200\,px'tir. Titremeyi önlemek için histerezis
+uygulanır: alt seviyeye geçiş 170\,px'in altında, tam seviyeye dönüş
+230\,px'in üstünde gerçekleşir. İki eşik arasında seviye değişmez. Her
+geçişten sonra en az 150\,ms beklenir; bu, kamera bir sınırda gezerken istek
+fırtınasını engeller \cite{luebke2003}.
+
+Sunucu, her mesh için tek bir indirgenmiş seviye üretir (Decimate, oran
+0.35). Üretim düğüm başına önbelleğe alınır ve mesh değiştiğinde önbellek
+temizlenir. Çok
+düşük poligonlu mesh'lerde indirgeme anlamsızlaşabileceği için 256 üçgenin
+altında varyant üretilmez; istemciye boş bir \texttt{LOD\_VARIANT}
+(\texttt{vertex\_count = 0}) döner. İstemci bunu ``seviye yok'' olarak
+yorumlar, tam mesh'te kalır ve isteği kapatır. İstek 3\,s içinde
+yanıtlanmazsa istemci yine tam mesh'te kalır ve aynı seviyeyi yeniden
+istemez.
+
+\section{Bake tasarımı}
+\label{sec:bake-tasarim}
+
+Bake, canlı yolun alternatifi değil, kalıcı çıktısıdır. Tasarım, canlı
+yolun kullandığı anlık görüntü, klip ve kesme fonksiyonlarını yeniden
+kullanır; böylece iki yol arasında ikinci bir doğruluk kaynağı oluşmaz.
+Çıktı iki dosyadır: \texttt{scene.glb} (glTF 2.0 ikili) ve
+\texttt{cutscene.json} (kesme listesi, klip manifestosu, düğüm kimlikleri,
+üretici sürümü).
+
+Yan dosyanın glTF'in içine gömülmemesi bilinçlidir. glTF'in
+\texttt{extras} alanına keyfi veri yazılabilir; ancak bu, dosyayı motor
+dışındaki araçlarla doğrulamayı zorlaştırır ve şema değişikliklerini
+gizler. Ayrı JSON dosyası insan tarafından okunabilir, sürümlenebilir ve
+glTF'ten bağımsız olarak sınanabilir. Godot tarafında
+\texttt{EditorScenePostImport} betiği bu dosyayı okur, kesme listesini ve
+yönetmen düğümünü kurar \cite{godotdocs}.
+
+Bake'in deterministik olması hedeflenir: aynı sahne ve aynı ayarlarla iki
+kez çalıştırıldığında aynı düğüm kimlikleri, aynı kesme listesi ve aynı
+klip özetleri üretilir. glTF ikili çıktısındaki zaman damgası gibi
+alabilecek alanlar hariç tutulur; böylece çıktı sürüm kontrolünde
+karşılaştırılabilir.
+
+\section{Tasarım kararları ve alternatifler}
+\label{sec:kararlar}
+
+Tablo~\ref{tab:kararlar}, mimarinin omurgasını oluşturan yedi kararı,
+değerlendirilen alternatifleri ve bedelleriyle birlikte özetler. Her karar
+dördüncü bölümdeki bir modüle karşılık gelir; alternatiflerin reddedilme
+gerekçesi, savunmada ``neden bu yol?'' sorusunun yanıtıdır.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X X@{}}
+    \toprule
+    Karar & Alternatif & Gerekçe ve bedel \\
+    \midrule
+    TCP & UDP + uygulama güvenilirliği &
+      Sıra ve teslim garantisi hazır; ek başlık yükü loopback'te
+      ihmal edilebilir \\
+    İkili çerçeve & JSON &
+      Daha az bayt, duyarlılık kaybı yok; hata ayıklama zorluğu \\
+    Delta + ACK & Tam anlık görüntü &
+      Bant kazancı; protokol karmaşıklığı ve ACK tablosu bedeli \\
+    Son ACK tabanı & Son gönderilen tabanı &
+      Kayıp ve geri baskıda sessiz sapmayı önler; ek durum \\
+    İstemci talan LOD & Sunucu iter LOD &
+      Görünürlük bilgisi istemcide; istek gecikmesi bedeli \\
+    Yan dosya & glTF \texttt{extras} &
+      Okunabilirlik ve bağımsız doğrulama; ikinci dosya bedeli \\
+    Yerinde güncelleme & Sahneyi yeniden kurma &
+      Oyun referansları korunur; kayıt (registry) karmaşıklığı \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Tasarım kararları, alternatifler ve bedelleri.}
+  \label{tab:kararlar}
+\end{table}
+
+Kararların ortak özelliği, doğruluğu hızdan önce koymalarıdır. Örneğin son
+gönderilen revizyonu taban almak daha basit ve daha hızlıdır; ancak tek bir
+kayıp mesajda kalıcı sapma üretir. Benzer biçimde tam anlık görüntü, delta
+karmaşıklığını ortadan kaldırır; buna karşılık sahne büyüdükçe ölçeklenmez.
+Tez, bu iki uç arasında ölçülebilir bir denge kurmayı amaçlar.
+
+\section{Bölüm özeti}
+\label{sec:tasarim-ozet}
+
+Bu bölüm, beş kullanım senaryosundan on işlevsel ve sekiz işlevsel olmayan
+gereksinime, oradan da dört katmanlı mimariye uzanan tasarım zincirini
+kurmuştur. Sahne veri modeli kararlı kimlik, tür başına revizyon ve nesil
+kavramlarıyla tanımlanmış; protokolün çerçeveleme, el sıkışma, ACK,
+öncelik ve zaman senkronizasyonu kuralları belirlenmiştir. LOD ve bake
+tasarımı, canlı yolla aynı sahne modelini paylaşacak biçimde ayrıştırılmıştır.
+Dördüncü bölüm bu tasarımın çalışan gerçeklemesini, karşılaşılan sorunları
+ve çözümlerini anlatır.

@@ -1,0 +1,292 @@
+% ---------------------------------------------------------------------------
+% 2. Kavramsal Arka Plan ve İlgili Çalışmalar
+% ---------------------------------------------------------------------------
+
+\chapter{Kavramsal Arka Plan ve İlgili Çalışmalar}
+\label{ch:arkaplan}
+
+Bu bölüm, Kanca'nın dayandığı dört alanı özetler: Blender'ın sahne ve
+zaman modeli, Godot'un çalışma-zamanı ve içe aktarma modeli, glTF 2.0
+aktarım biçimi ve mevcut DCC--motor bağlantı araçları. Ardından delta
+senkronizasyonu, LOD ve değerlendirme yöntemi literatürü ele alınır. Bölüm,
+tezin bu literatür içindeki konumunu ve araştırma boşluğunu tanımlayarak
+sona erer.
+
+\section{Blender'ın sahne ve zaman modeli}
+\label{sec:blender-ic}
+
+Blender'da sahne, nesnelerin ve veri bloklarının bir grafiğidir; görüntülenen
+ve dışa aktarılan sonuç ise bu grafiğin \emph{değerlendirilmiş} hâlidir.
+Değerlendirme, bağımlılık grafiği (dependency graph, depsgraph) tarafından
+yürütülür: modifier'lar, kısıtlayıcılar, sürücüler ve ebeveyn ilişkileri bu
+grafikte düğümlerdir; bir veri bloğu değiştiğinde yalnızca ona bağlı
+düğümler yeniden hesaplanır \cite{blendermanual}. Kanca için bu ayrım
+belirleyicidir: ham sahne yerine değerlendirilmiş grafik okunduğunda,
+sanatçının viewport'ta gördüğü Subdivision Surface, Array veya Decimate
+sonucu Godot'a aynen aktarılır.
+
+Blender, değişiklikleri betiklere iki geri çağrı ailesiyle bildirir.
+\texttt{depsgraph\_update\_post}, değerlendirme tamamlandıktan sonra
+çalışır ve hangi veri bloklarının güncellendiğini bildirir;
+\texttt{frame\_change\_post} ise zaman çizelgesi konumu değiştiğinde
+tetiklenir. Her iki geri çağrı da ana thread'de çalışır. Blender'ın Python
+API'si thread-güvenli olmadığı için bu geri çağrıların içinde ağ işlemi
+yapmak, arayüzü kilitler ve yarış koşullarına yol açar. Kanca bu nedenle
+geri çağrılarda yalnızca ``kirli'' işaretlemesi yapar; gerçek serileştirme
+\texttt{bpy.app.timers} ile kaydedilen kalıcı bir zamanlayıcıda yapılır
+\cite{blendermanual}.
+
+Animasyon verisi action'larda ve NLA (Non-Linear Animation) şeritlerinde
+tutulur. Bir action, f-curve'lar aracılığıyla kanal başına anahtar
+karelerden oluşur; NLA şeritleri ise action'ları zaman çizelgesinde
+yerleştirir, kırpar ve üst üste bindirir. Dışa aktarım açısından önemli olan
+nokta, NLA'nın \emph{değerlendirilmiş} zamanlamayı üretmesidir: şeritlerin
+başlangıçları, tekrarları ve karışımları sonucu ortaya çıkan gerçek zaman
+aralığı, ham action süresinden farklıdır. Kanca klipleri bu değerlendirilmiş
+aralıktan örnekler.
+
+Kamera kesmeleri Blender'da ayrı bir veri türü değildir; geleneksel olarak
+zaman çizelgesi işaretleyicileri (timeline marker) ve her işaretleyiciye
+atanan bir kamera ile temsil edilir. Bir işaretleyicinin \texttt{camera}
+alanı doluysa, o karede kesme olduğu yorumu yapılır. Bu temsil, Blender'ın
+kendi içinde kullanışlıdır; ancak glTF gibi sahne formatlarında karşılığı
+yoktur. Tezin motivasyonlarından biri, bu örtük kuralı açık bir veri
+modeline dönüştürmektir.
+
+\section{Godot'un çalışma-zamanı ve içe aktarma modeli}
+\label{sec:godot-ic}
+
+Godot'ta oyun sahnesi bir düğüm ağacıdır; her düğümün bir türü, bir adı ve
+ebeveynine göre bir dönüşümü vardır. Düğümlere \texttt{NodePath} ile
+erişilir. Autoload olarak kaydedilen tekil betikler, sahne yüklendiğinde
+otomatik olarak ağaca eklenir ve oyun boyunca yaşar; Kanca istemcisi bu
+mekanizmayı kullanır \cite{godotdocs}. Çalışma-zamanı güncellemelerinin
+mevcut düğümleri koruması gerekir, çünkü oyun kodu düğümlere doğrudan
+referans tutar. Bir düğümün yeniden oluşturulması bu referansları sessizce
+geçersiz kılar.
+
+Mesh verisi \texttt{ArrayMesh} ile taşınır. Köşe konumları, normaller ve
+indeksler ayrı diziler olarak verilir; yüzey 0'a bağlanır ve
+\texttt{MeshInstance3D.mesh} alanına atanır. Godot, saat yönündeki üçgen
+sargısını ön yüz olarak kabul eder; Blender'ın saat yönünün tersi sargısı
+dönüştürülmezse yüzeyler içten görünür \cite{godotdocs}. Normaller köşe
+başına taşındığı için, Blender'ın keskin kenarlarda kullandığı ayrık
+(split) normaller korunmadığında düz gölgeli yüzeyler yumuşak bir gradyanla
+çizilir. Bu iki ayrıntı, dördüncü bölümde vaka olarak ele alınmıştır.
+
+Animasyon \texttt{AnimationPlayer} düğümüyle oynatılır. Bir
+\texttt{Animation} kaynağı, kanal başına anahtar kareler ve zaman
+damgalarından oluşur; 3B dönüşüm kanalları konum, dönüş ve ölçek olarak
+saklanır. Kanca, klibi bir kez ağdan alıp yerel bir \texttt{AnimationPlayer}
+içine yerleştirir; böylece ağ gecikmesi animasyonun akıcılığını değil,
+yalnızca senkron hatasını etkiler. Kamera geçişleri \texttt{Camera3D.current}
+atamasıyla yapılır; aynı anda yalnızca bir kamera etkindir.
+
+İçe aktarma tarafında Godot, kaynak dosyayı bir sahne kaynağına dönüştürür.
+\texttt{EditorScenePostImport} betiği, içe aktarma tamamlandıktan sonra
+sahne ağacında değişiklik yapma olanağı verir \cite{godotdocs}. Kanca'nın
+bake yolu bu kancayı kullanır: glTF'in yanındaki \texttt{cutscene.json}
+okunur, kesme listesi ve yönetmen düğümü kurulur. Böylece bake edilmiş sahne
+ile canlı sahne aynı çalışma-zamanı bileşenlerini paylaşır.
+
+\section{glTF 2.0 ve zaman verisinin taşınması}
+\label{sec:gltf}
+
+glTF 2.0, Khronos Group tarafından tanımlanan, JSON tabanlı bir 3B sahne
+aktarım biçimidir \cite{gltf2024}. Sahne bir düğüm hiyerarşisi, mesh'ler,
+PBR materyalleri, kameralar, iskeletler ve animasyonlardan oluşur; ikili
+tamponlar (buffer) ve görüntüler ayrı tutulur. GLB, JSON ile ikili
+tamponları tek bir dosyada birleştiren paket biçimidir. glTF'in eksen
+düzeni Y-up'tır; Blender'ın Z-up sahnesi dışa aktarılırken döndürülür.
+
+Blender'ın glTF dışa aktarıcısı, NLA şeritlerini ayrı animasyonlar olarak
+yazabilir (\texttt{export\_animation\_mode="NLA\_TRACKS"}); kamera ve ışık
+dışa aktarımı ayrı bayraklarla denetlenir \cite{blendermanual}. Ancak glTF
+veri modelinde ``kesme'' kavramı yoktur: animasyonlar zaman aralıkları ve
+kanallardan oluşur; hangi kameranın hangi karede etkin olduğu sahne
+düzeyinde bir bilgi değildir. Bu boşluk, Kanca'nın yan dosya yaklaşımının
+gerekçesidir.
+
+Yan dosya (\texttt{cutscene.json}), kesme listesini, klip manifestosunu,
+düğüm kimliklerini ve üretici sürümünü taşır. Bu tasarım, editoryal zaman
+verisini sahne geometrisinden ayırır. Benzer bir ayrım, görsel efekt ve
+animasyon dünyasında OpenTimelineIO ile yapılır: OTIO, kurgu zaman
+çizelgesini (klip, şerit, yığın) araçlar arasında taşımak için kullanılan
+açık bir biçimdir \cite{otio}. OTIO bir çalışma-zamanı sahne formatı
+değildir; Kanca'nın yan dosyası ise motorda doğrudan tüketilecek kadar
+dardır. İki yaklaşım aynı ilkeyi paylaşır: zamanlama, geometriden bağımsız
+ve okunabilir olmalıdır.
+
+\section{DCC--motor canlı bağlantı araçları}
+\label{sec:araclar}
+
+Blender ile oyun motorları arasında köprü kuran araçlar üç grupta
+toplanabilir: canlı bağlantı (livelink), dosya tabanlı dışa/içe aktarma ve
+varlık yönetimi. Bu tez ilk iki grupla ilgilidir.
+
+\textbf{Meridian}, Blender ile Godot arasında TCP üzerinden gerçek zamanlı
+bir bağlantı kurar; ürün sayfası mesh, kamera ve ışık senkronizasyonunu
+açıkça listeler, ayrıca sahne dışa aktarma ve lightmap üretimi sunar
+\cite{meridian}. Sayfada animasyon senkronizasyonu veya kesme yönetimi
+iddia edilmez; LOD'den de söz edilmez. Bu, canlı bağlantının varlığını
+gösterirken tezin ayırt edici noktalarını da görünür kılar.
+
+\textbf{Blender-Godot Pipeline}, glTF tabanlı bir dışa/içe aktarma hattıdır
+\cite{bgpipeline}. Blender'da tanımlanan çarpıştırıcıları, çoklu mesh
+kurulumunu, betikleri ve NavMesh'i Godot'a taşır; animasyon ve PBR
+materyalleri glTF standardı üzerinden geçer. Araç canlı değildir: kullanıcı
+glTF'i dışa aktarır ve Godot'ta içe aktarır. Ürün sayfasında desteklenen
+Godot sürümleri 4.1--4.6 olarak belirtilmiştir; bu, dosya tabanlı
+hatların motor sürümleriyle birlikte bakım gerektirdiğini gösterir.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l l X l@{}}
+    \toprule
+    Araç & Tür & Canlı & Zaman ve kesme & LOD \\
+    \midrule
+    Meridian & TCP livelink & Evet &
+      Animasyon senkronizasyonu ve kesme yönetimi belirtilmemiş & Yok \\
+    Blender-Godot Pipeline & glTF dışa/içe aktarma & Hayır &
+      glTF animasyonu var; kesme kavramı yok & Yok \\
+    Kanca & TCP ikili protokol & Evet &
+      Klip ve kesme listesi, birinci sınıf veri & İstemci talan \\
+    \bottomrule
+  \end{tabularx}
+  \caption{İncelenen araçların karşılaştırması; ``belirtilmemiş'' ürün
+  sayfasında iddia edilmeyen özellikleri gösterir.}
+  \label{tab:araclar}
+\end{table}
+
+Tablodaki farklar, tezin neden yeni bir protokol tanımladığını açıklar.
+Mevcut araçlar ya canlıdır ama zaman semantiğini taşımaz, ya da zaman
+verisini taşır ama canlı değildir. Kanca, canlılık ile zaman sadakatini aynı
+protokolde birleştirmeyi dener.
+
+\section{Delta senkronizasyonu ve güvenilirlik}
+\label{sec:delta-literatur}
+
+Bir sahne iki uç arasında senkronize edilirken iki temel strateji vardır:
+tam anlık görüntü (snapshot) göndermek veya yalnızca değişen parçaları
+göndermek. Tam anlık görüntü basittir ve kayıp durumunda kendini onarır;
+ancak sahne büyüdükçe maliyeti doğrusal olarak artar. Delta, bant
+genişliğini düşürür; buna karşılık ``hangi tabana göre delta?'' sorusunu
+getirir. Sunucu, istemcinin hangi sürümü gerçekten uyguladığını bilmiyorsa
+ürettiği fark yanlış tabana dayanır ve sessiz bir sapma oluşur.
+
+Kanca bu sorunu, her düğüm ve mesaj türü çifti için \emph{son ACK edilen}
+revizyonu saklayarak çözer. Alıcı, uyguladığı revizyonu ACK ile bildirir;
+sunucu bir sonraki farkı bu revizyona göre üretir. Yaklaşım, TCP'nin bayt
+akışı güvenilirliğinden bağımsızdır: TCP kaybolan baytları yeniden iletir,
+ancak uygulama katmanında düşen bir mesajı (geri baskı, yeniden bağlanma
+veya istemci tarafından reddedilen bir payload) telafi etmez. Uygulama
+düzeyinde ACK, ``gönderildi'' ile ``uygulandı'' arasındaki farkı kapatır.
+Bu ayrım, dördüncü bölümdeki ACK vakasının da temelidir.
+
+Gerçek zamanlı etkileşimde gecikme, yalnızca ortalama değil dağılım olarak
+da önemlidir. Claypool ve Claypool, oyunlarda gecikmenin oyuncu eylemine
+etkisini deneysel olarak incelemiş ve kullanıcı algısının ortalama değerden
+çok kuyruk davranışına duyarlı olduğunu göstermiştir \cite{claypool2006}.
+Bu nedenle tez, gecikmeyi p50 ve p95 olarak raporlar. Küçük çerçevelerin
+gecikmesini azaltmak için TCP\_NODELAY kullanılır; Nagle algoritması
+küçük yazımları birleştirerek etkileşimli akışta istenmeyen gecikme ekler.
+
+\section{Seviye ayrıntısı (LOD)}
+\label{sec:lod-literatur}
+
+Luebke ve arkadaşları, seviye ayrıntısını üç eksende sınıflandırır: ayrık
+(discrete), sürekli (continuous) ve görüntüye bağlı (view-dependent)
+\cite{luebke2003}. Ayrık LOD, bir nesne için önceden üretilmiş birkaç
+modelden birini seçer; seçim genellikle ekran-uzayı büyüklüğüne dayanır.
+Sürekli LOD, aynı modelin farklı ayrıntı düzeylerini geçişli olarak
+birleştirir. Görüntüye bağlı LOD ise kameranın konumuna ve bakış yönüne göre
+seçim yapar.
+
+Kanca'nın yaklaşımı ayrık LOD'a yakındır: her mesh için tek bir indirgenmiş
+seviye üretilir ve eşik geçildiğinde tam seviyeye dönülür. Seçim ölçütü,
+nesnenin ekran-uzayındaki piksel yarıçapıdır; bu, mesafe ve görüş alanını
+tek bir sayıda birleştirir. Eşikte titremeyi önlemek için histerezis
+kullanılır: alt seviyeye geçiş eşiği ile tam seviyeye dönüş eşiği farklıdır.
+Histerezis, klasik kontrol sistemlerindeki salınım önleme ilkesinin LOD'a
+uygulanmış hâlidir ve literatürde yaygın olarak kullanılır
+\cite{luebke2003}.
+
+LOD kararının istemcide verilmesi, bu tezin mimari tercihidir. Sunucu
+(Blender) hangi nesnenin ekranda ne kadar yer kapladığını bilmez; viewport
+yüksekliği, görüş alanı ve kamera konumu istemcide (Godot) bulunur. Bu
+nedenle Kanca ``sunucu iter'' (push) değil, ``istemci çeker'' (pull)
+modelini kullanır: istemci hangi seviyeye ihtiyaç duyduğunu bildirir,
+sunucu yalnızca o varyantı üretir ve önbelleğe alır. Bu model, gereksiz
+varyant üretimini ve bant genişliği israfını önler.
+
+\section{Değerlendirme yöntemi}
+\label{sec:yontem-literatur}
+
+Tez, bir artefaktın tasarımı ve değerlendirmesi üzerine kurulu olduğu için
+tasarım bilimi (design science) çerçevesine yerleşir. Hevner ve arkadaşları,
+bilgi sistemleri araştırmasında tasarım biliminin iki döngüsünü tanımlar:
+ilgililik döngüsü (gerçek dünya probleminden tasarıma) ve titizlik döngüsü
+(bilgi tabanından tasarıma) \cite{hevner2004}. Değerlendirme, artefaktın
+problemi ne ölçüde çözdüğünü gösteren ölçülebilir kanıtlara dayanmalıdır.
+Kanca'da bu kanıt, ön-kayıtlı eşiklerle yürütülen E1--E4 deneyleridir.
+
+Deneysel yöntem için Wohlin ve arkadaşlarının çerçevesi izlenir: bağımsız
+ve bağımlı değişkenlerin tanımlanması, deney düzeneğinin kurulması,
+tekrarların ve istatistiksel analizin planlanması, geçerlilik tehditlerinin
+sınıflandırılması \cite{wohlin2012}. Tek kişilik bir bitirme projesinde
+örneklem büyüklüğü sınırlıdır; bu nedenle tez, parametrik olmayan özetler
+(medyan, çeyrekler arası açıklık) ve eşleştirilmiş bootstrap güven aralıkları
+kullanır. Amaç, küçük örneklemde bile sonuçların belirsizliğini görünür
+kılmaktır.
+
+\section{Araştırma boşluğu ve tezin konumu}
+\label{sec:bosluk}
+
+Literatür ve araç incelemesi üç boşluğa işaret eder. Birincisi, canlı
+bağlantı araçları sahne geometrisini ve kamera/ışık durumunu aktarırken
+cutscene'in \emph{zaman semantiğini}---kesme sınırları, kamera atamaları,
+NLA şerit zamanlaması---protokolün parçası yapmaz. İkincisi, delta akışı
+kullanan araçlar doğruluğu genellikle ``gönderildi'' varsayımına dayandırır;
+alıcı onayına dayalı bir taban, kayıp ve geri baskı altında sessiz sapmayı
+yapısal olarak önler. Üçüncüsü, LOD kararı çoğunlukla sunucuda veya motorun
+kendi görünürlük sisteminde verilir; DCC tarafında üretilen varyantların
+istemci talebine göre akıtılması ve canlı/bake yollarının aynı LOD
+semantiğini paylaşması yeterince incelenmemiştir.
+
+Tablo~\ref{tab:konum}, bu boşlukları tezin katkılarıyla eşleştirir.
+``Kapsam dışı'' sütunu, tezin neyi iddia etmediğini açıkça gösterir; bu,
+savunmada ve hakem değerlendirmesinde yanlış genellemeleri önlemek için
+bilinçli bir tercihtir.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X X@{}}
+    \toprule
+    Konu & Bu tezin yaklaşımı & Kapsam dışı \\
+    \midrule
+    Canlı bağlantı & TCP loopback, ikili çerçeve, 30\,Hz birleştirme &
+      Gerçek ağ, çok kullanıcı, WAN \\
+    Zaman semantiği & Kesme listesi ve klip manifestosu protokolde &
+      Ses, altyazı, oyun olayları \\
+    Delta doğruluğu & Düğüm başına revizyon + son ACK tabanı &
+      Vertex bölgesi deltaları (stretch) \\
+    LOD & İstemci talan, piksel yarıçapı, histerezis &
+      Sürekli LOD, görüntüye bağlı örnekleme \\
+    Çıktı & GLB + \texttt{cutscene.json}, aynı sahne modeli &
+      Materyal dokuları, shader grafiği \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Araştırma boşlukları, tezin yaklaşımı ve kapsam dışı bırakılan
+  konular.}
+  \label{tab:konum}
+\end{table}
+
+Bu konumlandırma, tezin katkısını ``ilk canlı Blender--Godot bağlantısı''
+gibi savunulamaz bir iddiaya dayandırmaz. Meridian gibi araçlar canlı
+bağlantının mümkün olduğunu zaten göstermiştir \cite{meridian}. Kanca'nın
+farkı, canlı bağlantıyı cutscene zamanlaması, ACK tabanlı delta doğruluğu ve
+istemci talan LOD ile birleştiren \emph{açık ve ölçülmüş} bir mimari
+sunmasıdır. Üçüncü bölüm bu mimarinin gereksinimlerini ve tasarım kararlarını
+ayrıntılandırır.

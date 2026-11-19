@@ -1,0 +1,230 @@
+% ---------------------------------------------------------------------------
+% 1. Giriş
+% ---------------------------------------------------------------------------
+
+\chapter{Giriş}
+\label{ch:giris}
+
+Oyun üretiminde sinematik ara sahneler (cutscene) genellikle iki ayrı araçta
+üretilir: sahne, kamera hareketleri ve zamanlama bir dijital içerik üretim
+(DCC) aracında---bu tezde Blender'da---kurgulanır; sahne ve oyun mantığı ise
+Godot gibi bir oyun motorunda çalıştırılır. İki araç arasındaki aktarım
+dosya tabanlıdır: sahne glTF olarak dışa aktarılır, motora içe aktarılır,
+sahne yeniden yüklenir ve kamera kesmeleri çoğu zaman elle yeniden kurulur.
+Bu döngü, sanatçının her denemesinde dakikalar süren bir kesinti üretir;
+daha önemlisi, sanatçı sonucu oyunun \emph{içinde} değil, ayrı bir önizleme
+penceresinde değerlendirir.
+
+Bu tez, söz konusu döngüyü canlı ve artımlı bir senkronizasyona çeviren bir
+mimariyi tasarlar, gerçekler ve ölçer. Kanca adını taşıyan sistem, Blender'da
+yapılan düzenlemeleri çalışan bir Godot sahnesine yeniden yükleme olmadan
+aktarır; kamera kesmelerini ve NLA zamanlamasını korur; aynı sahneyi tek
+komutla deterministik bir glTF paketine dönüştürür. Tezin savı, bu üç
+özelliğin---kesme-bazlı zamanlama, revizyon-tabanlı delta ve istemci talan
+LOD---tek bir protokolde birleştirildiğinde, canlı yol ile bake yolunun
+ölçülebilir biçimde yakınsadığıdır.
+
+\section{Problem ve motivasyon}
+\label{sec:problem}
+
+Blender ile Godot arasındaki bugünkü iş akışı üç aşamalıdır. Birinci aşamada
+sanatçı sahneyi kurgular ve glTF 2.0 biçiminde dışa aktarır
+\cite{gltf2024}. İkinci aşamada Godot dosyayı içe aktarır ve bir sahne
+kaynağı üretir. Üçüncü aşamada geliştirici sahneyi çalıştırır, kesmeleri
+oyun kodunda yeniden tanımlar ve sonucu değerlendirir. Bu zincirin her
+halkası kendi gecikmesini ve kendi hata kaynağını getirir: dışa aktarma
+sırasında seçilen ayarlar, içe aktarma sırasında oluşan kaynak kimlikleri,
+sahne yeniden yüklenirken kaybolan çalışma-zamanı durumu ve elle kurulan
+kesme listesinin zamanlaması.
+
+Sorun yalnızca hız değildir. Bir cutscene'in doğruluğu üç ayrı şeyin aynı
+anda tutmasına bağlıdır: (i) geometri ve normallerin görsel olarak aynı
+olması, (ii) animasyonun aynı fazda olması, (iii) kameranın doğru karede
+doğru kesmeye geçmesi. Dosya tabanlı döngü bu üçünü birlikte
+doğrulamaz; sanatçı her turda yalnızca son görüntüye bakar. Hata, çoğu
+zaman sahne motora aktarıldıktan çok sonra, oyunun içinde fark edilir.
+
+Mevcut araçlar bu boşluğun bir kısmını doldurur. Meridian, Blender ile
+Godot arasında TCP üzerinden gerçek zamanlı bir bağlantı kurar ve mesh,
+kamera ile ışık senkronizasyonu sunar \cite{meridian}. Blender-Godot
+Pipeline ise glTF tabanlı bir dışa/içe aktarma hattıdır ve Blender'da
+tanımlanan çarpıştırıcı, malzeme ve sahne kurulumunu Godot'a taşır
+\cite{bgpipeline}. İkisi de değerli araçlardır; ancak hiçbiri kesme
+zamanlamasını protokolün birinci sınıf verisi olarak ele almaz, delta
+akışının doğruluğunu alıcı onayına bağlamaz ve LOD'u istemci talebine göre
+yönetmez. Bu üç nokta, bu tezin araştırma boşluğunu tanımlar.
+
+Canlı bağlantının değeri, etkileşimli gecikmenin algı eşiğiyle doğrudan
+ilişkilidir. Claypool ve Claypool, oyunlarda gecikmenin oyuncu eylemi
+üzerindeki etkisini ölçmüş ve algılanabilir bozulmanın onlarca milisaniye
+mertebesinde başladığını göstermiştir \cite{claypool2006}. Bir düzenleme
+aracında aynı eşik, sanatçının ``değişiklik oldu mu?'' sorusunu sorduğu an
+ile ekranda gördüğü an arasındaki farktır. Bu nedenle tezin başarı
+ölçütleri, dosya aktarım süresiyle değil, uçtan uca görünür gecikmeyle
+tanımlanmıştır.
+
+\section{Araştırma soruları}
+\label{sec:arastirma-sorulari}
+
+Tezin ana araştırma sorusu (ARQ) şudur:
+
+\begin{quote}
+Blender'dan Godot'a sinematik sahne aktarımında; kesme-bazlı zamanlama
+semantiğini, revizyon-tabanlı delta senkronizasyonunu ve LOD-farkında
+değişken akışı tek bir hibrit protokolde birleştiren bir mimari, etkileşimli
+gecikme ve sınırlı bant genişliği altında, deterministik glTF ``bake''
+çıktısıyla ölçülebilir biçimde tutarlı sonuç üretebilir mi?
+\end{quote}
+
+ARQ üç alt soruya ayrılır. Her alt soru, beşinci bölümdeki deneylerden biriyle
+eşleşir.
+
+\textbf{ARQ1 --- Zaman doğruluğu.} NLA/action zamanlaması ve kamera kesme
+sınırları, canlı akışta ve bake çıktısında kaç kare hata ile yeniden
+üretilebiliyor? Bu soru, kesme listesinin protokolde ayrı bir mesaj olarak
+taşınmasının işe yarayıp yaramadığını sınar (deney E2).
+
+\textbf{ARQ2 --- Verimlilik.} Revizyon-tabanlı delta ve birleştirme, tam
+anlık görüntü akışına ve manuel glTF turuna göre gecikme, bayt ve güncelleme
+hızında ne kazandırıyor; sahne karmaşıklığıyla nasıl ölçekleniyor? Bu soru
+delta mekanizmasının maliyetini ve kazancını görünür kılar (E1 ve E4).
+
+\textbf{ARQ3 --- Ölçeklenebilirlik.} İstemci talan LOD-varyant akışı, LOD
+kapalıyken göre üçgen sayısını, kare süresini ve bant genişliğini hangi
+görsel hata sınırında azaltıyor? Bu soru, LOD kararının sunucuda değil
+istemcide verilmesinin bedelini ve getirisini ölçer (E3).
+
+\section{Hipotez ve başarı ölçütleri}
+\label{sec:hipotez}
+
+Hipotez, loopback üzerinde, 30\,Hz birleştirme ile şu dört ölçülebilir
+sonucu öngörür:
+
+\begin{enumerate}
+  \item Düzenleme ile görünür sonuç arasındaki gecikmenin p95 değeri
+        $100$\,ms'nin altındadır.
+  \item 100 düğümlü bir sahnede delta akışı, tam anlık görüntü akışına göre
+        en az üç kat daha az bayt üretir.
+  \item 30 saniyelik ve altı kesmeli bir sahnede kesme hatası en fazla bir
+        karedir; canlı ve bake yolları aynı tolerans içindedir.
+  \item LOD açıkken üçgen sayısı en az \%20, bant genişliği en az \%25
+        azalırken kare süresinde anlamlı bir bozulma oluşmaz.
+\end{enumerate}
+
+Eşikler, ölçümler başlamadan önce kayıt altına alınmıştır (Tablo~\ref{tab:esikler}).
+Ön-kayıt, sonuçlara bakarak eşik seçme riskini ortadan kaldırır. Eşikler
+tutmasa bile ölçülen değerler olduğu gibi raporlanacaktır; hipotezin
+yanlışlanması, mimarinin değerlendirilmesi açısından başarısızlık değil,
+bulgudur.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Ölçüt & Tanım & Hedef \\
+    \midrule
+    Gecikme & Düzenleme damgası ile karede görünme arası, p95 &
+      $\leq 100$\,ms \\
+    Delta kazancı & 100 düğümde tam anlık görüntüye göre bayt oranı &
+      $\geq 3\times$ \\
+    Kesme hatası & Aynı zamanda seçilen kameranın kare cinsinden farkı &
+      $\leq 1$ kare \\
+    LOD üçgen & LOD açık/kapalı üçgen sayısı oranı & $\geq \%20$ azalma \\
+    LOD bant & LOD açık/kapalı bayt oranı & $\geq \%25$ azalma \\
+    Yakınsama & Canlı ve bake yollarının poz farkı & $\leq \%5$ \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Ön-kayıtlı başarı ölçütleri ve deney eşleşmeleri.}
+  \label{tab:esikler}
+\end{table}
+
+\section{Katkılar}
+\label{sec:katkilar}
+
+Bu tezin katkıları dört başlıkta toplanır.
+
+\textbf{K1 --- Şartnamesi yayımlanmış, sürümlenmiş tel protokolü.} Protokol,
+düğüm başına revizyon ve ACK tabanlı delta, control/bulk öncelik sınıfları,
+birleştirme ve yeniden bağlanma kurallarını tek bir belgede tanımlar
+(\texttt{docs/protocol.md}). Aynı şartname iki dilde (Python ve GDScript)
+gerçeklenmiş ve 24 golden vektörle bayt düzeyinde sınanmıştır.
+
+\textbf{K2 --- Cutscene zaman semantiğinin protokol verisi olması.} Kesme
+listesi, kamera kimlikleri ve NLA şerit zamanlaması, türetilmiş bir yan etki
+değil; \texttt{SHOTS} ve \texttt{CLIP} mesajlarıyla taşınan birinci sınıf
+veridir. Bu, canlı ve bake yollarının aynı zaman modelini paylaşmasını
+sağlar.
+
+\textbf{K3 --- İstemci talan LOD-varyant akışı.} Hangi seviyenin gerektiğine
+istemci karar verir; sunucu yalnızca istenen varyantı üretir. Ekran-uzayı
+piksel yarıçapı, histerezis ve minimum bekleme süresiyle titreme ve istek
+fırtınası engellenir.
+
+\textbf{K4 --- Canlı ve bake yollarının ölçülen yakınsaması.} İki yol aynı
+sahne modelini ve aynı serileştirme fonksiyonlarını paylaşır; yakınsama,
+kesme hatası ve poz hatasıyla ölçülür.
+
+\textbf{K5 --- Açık kaynak referans gerçekleme ve benchmark paketi.} Blender
+eklentisi, Godot eklentisi, protokol şartnamesi, golden vektörler ve ölçüm
+harness'ı MIT lisansıyla yayımlanır.
+
+Bu tez, aşağıdakileri \emph{katkı olarak sunmaz}: ilk canlı Blender--Godot
+bağlantısı (Meridian bunu zaten yapar \cite{meridian}); yeni bir bez
+çözücü; tam materyal köprüsü; yeni bir oyun motoru. Bu sınırlar, savunmada
+her iddianın nereye kadar geçerli olduğunu açık tutmak için bilinçli olarak
+çizilmiştir.
+
+\section{Kapsam ve sınırlar}
+\label{sec:kapsam}
+
+Tez kapsamı üç katmana ayrılmıştır (Tablo~\ref{tab:kapsam}). MVP, savunmada
+gösterilecek ve ölçülecek çekirdektir. Stretch olarak adlandırılan maddeler
+yalnızca zaman kalırsa gerçeklenir ve tezde ayrıca raporlanır. Gelecek
+çalışma maddeleri yazılımda arayüz olarak bulunur; çalışan simülasyon
+iddiası taşımaz.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X@{}}
+    \toprule
+    Katman & Kapsam \\
+    \midrule
+    MVP & Transform, kamera, ışık, tam mesh, materyal, animasyon klibi,
+      kesme listesi; revizyon/ACK delta; istemci talan LOD; GLB + yan
+      dosya bake; Godot çalışma-zamanı istemcisi \\
+    Stretch & Mesh bölge deltaları, JSON codec karşılaştırması, credit
+      tabanlı geri baskı, yeniden bağlanmada resume \\
+    Gelecek çalışma & GPU bez köprüsü, tam materyal köprüsü, editör içi
+      canlı önizleme, çoklu take yönetimi, bileşen sistemi \\
+    Kapsam dışı & Shader baking, Geometry Nodes, Quadify, Unity uyumu,
+      ağ üzerinden oyun oynatma \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Tez kapsamının katmanları.}
+  \label{tab:kapsam}
+\end{table}
+
+Kapsamın doğal sınırları da vardır. Ölçümler tek makinede, loopback
+üzerinde ve tek bir sanatçı iş akışında yapılmıştır; sonuçlar gerçek ağ
+koşullarına veya çok kullanıcılı stüdyo düzenine doğrudan genellenemez.
+Materyal aktarımı Principled BSDF'in düz değerleriyle sınırlıdır; doku ve
+shader grafiği taşınmaz. Bez simülasyonu yalnızca arayüz düzeyinde
+bırakılmıştır. Bu sınırlar beşinci bölümde geçerlilik tehditleri altında
+ayrıca tartışılacaktır.
+
+\section{Tezin yapısı}
+\label{sec:yapi}
+
+İkinci bölüm, Blender ve Godot'un ilgili iç yapılarını, glTF aktarımını,
+mevcut canlı bağlantı araçlarını ve LOD literatürünü özetler; tezin
+konumunu bu literatür içinde tanımlar. Üçüncü bölüm, gereksinimleri ve
+mimari tasarımı sunar: kullanım senaryoları, işlevsel ve işlevsel olmayan
+gereksinimler, protokolün tasarım kararları ve alternatiflerin
+değerlendirilmesi. Dördüncü bölüm, tasarımın çalışan gerçeklemesini anlatır;
+thread modeli, kirli küme, mesh serileştirme, Godot istemcisi, LOD ve bake
+bu bölümdedir. Beşinci bölüm ölçüm düzeneğini, metrikleri, E1--E4
+deneylerini ve sonuçları verir. Altıncı bölüm bulguları araştırma
+sorularına göre yorumlar, sınırları tartışır ve gelecek çalışmayı
+tanımlar.

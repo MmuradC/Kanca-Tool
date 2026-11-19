@@ -1,0 +1,574 @@
+% ---------------------------------------------------------------------------
+% 4. Gerçekleme
+%
+% Bu bölüm, tez metnine \input{chapters/04-gercekleme} ile eklenmek üzere
+% yazılmıştır.  Şekiller ../gorseller/ altındaki PNG'lerden üretilir; her şekil
+% evrak/araclar/ altındaki betiklerle yeniden üretilebilir.
+% ---------------------------------------------------------------------------
+
+\chapter{Gerçekleme}
+\label{ch:gercekleme}
+
+Bu bölüm, üçüncü bölümde tasarlanan hibrit mimarinin çalışan bir sisteme nasıl
+dönüştürüldüğünü anlatır. Gerçekleme iki ayrı süreçte çalışan iki eklenti ve
+aralarındaki tel protokolünden oluşur: Blender tarafında sahneyi gözleyen,
+değişeni birleştiren ve isteğe bağlı LOD üreten bir eklenti; Godot tarafında
+bağlantıyı yöneten, gelen veriyi sahneye uygulayan ve kamera kesmelerini
+yöneten bir çalışma-zamanı istemcisi. Metin boyunca modül adları depodaki
+dosya adlarıyla aynıdır; böylece savunmada her iddia kaynak kodda
+izlenebilir.
+
+Gerçekleme için Blender 5.2.2 LTS, Godot 4.7 (Forward+) ve Blender'ın
+beraberinde gelen Python 3.11 kullanılmıştır. Godot tarafı GDScript ile
+yazılmıştır; protokol codec'i dışında hiçbir modül motor API'sine doğrudan
+bağımlı değildir. Blender tarafında ise tüm \texttt{bpy} erişimi tek bir
+modülde (\texttt{blender\_api.py}) toplanmıştır. Bu ayrım, iki uygulamanın da
+sürüm yükseltmelerinden en az etkilenmesini sağlar: API değiştiğinde yalnızca
+adaptör modülü güncellenir.
+
+\section{Genel bakış}
+\label{sec:gercekleme-genel}
+
+Mimari Bölüm~\ref{sec:mimari-tasarim}'te tanımlanmıştı
+(Şekil~\ref{fig:mimari}); gerçekleme açısından dört katman şu modüllerle
+eşleşir:
+
+\begin{enumerate}
+  \item \textbf{Blender eklentisi:} depsgraph ve frame geri çağrılarıyla
+        kirlenen düğümleri işaretler, 30\,Hz'lik bir zamanlayıcıda birleştirir,
+        serileştirir ve iki thread'li bir TCP sunucusu üzerinden yayınlar.
+  \item \textbf{Tel protokolü:} küçük-endian, uzunluk-önekli ikili çerçeveler;
+        düğüm başına revizyon ve ACK; control/bulk öncelik sınıfları.
+  \item \textbf{Godot istemcisi:} autoload olarak yüklenen \texttt{KancaRuntime}
+        bağlantıyı ve istatistikleri yönetir; \texttt{KancaRegistry},
+        \texttt{KancaApplier} ve \texttt{KancaDirector} gelen veriyi sahneye
+        uygular.
+  \item \textbf{Bake yolu:} aynı sahne modeli headless Blender ile GLB ve
+        \texttt{cutscene.json} yan dosyasına aktarılır; Godot import'u kesme
+        listesini kalıcı olarak kurar.
+\end{enumerate}
+
+Tablo~\ref{tab:moduller}, tez boyunca adı geçen modülleri ve sorumluluklarını
+özetler. Modül sınırları bilinçli olarak dar tutulmuştur: her modül tek bir
+soruyu yanıtlar (``ne değişti?'', ``nasıl serileştirilir?'', ``nereye
+uygulanır?''), böylece birim testleri motor çalıştırmadan yazılabilir.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    Süreç & Modül & Sorumluluk \\
+    \midrule
+    Blender & \texttt{dirty.py} & Kirli küme, revizyon artırma, birleştirme \\
+    Blender & \texttt{snapshot.py} & Değerlendirilmiş sahne grafiği, düğüm bilgisi \\
+    Blender & \texttt{server.py} & Soket, writer/reader thread, kuyruklar \\
+    Blender & \texttt{anim.py}, \texttt{shots.py} & Klip örnekleme, kesme listesi \\
+    Blender & \texttt{lod.py} & Decimate ile alt seviye, önbellek, boş yanıt \\
+    Blender & \texttt{bake.py} & GLB + \texttt{cutscene.json} \\
+    Blender & \texttt{blender\_api.py} & Tüm \texttt{bpy} erişimi (tek adaptör) \\
+    Ortak & \texttt{protocol.py} / \texttt{protocol.gd} & Çerçeveleme ve codec \\
+    Godot & \texttt{kanca\_runtime.gd} & Bağlantı, durum, istatistik, komutlar \\
+    Godot & \texttt{registry.gd} & \texttt{kanca\_id} $\rightarrow$ \texttt{NodePath} \\
+    Godot & \texttt{applier.gd} & Mesh, transform, ışık, kamera, materyal \\
+    Godot & \texttt{director.gd} & Klip oynatma, kesme listesi, drift düzeltme \\
+    Godot & \texttt{lod\_manager.gd} & Piksel yarıçapı, histerezis, istekler \\
+    Uygulama & \texttt{app/kanca\_studio.py} & Süreç yönetimi, tek pencere \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Gerçekleme modülleri ve sorumlulukları.}
+  \label{tab:moduller}
+\end{table}
+
+\section{Blender eklentisi}
+\label{sec:blender-eklentisi}
+
+\subsection{Thread modeli ve \texttt{bpy} kuralı}
+\label{sec:thread-modeli}
+
+Blender'ın Python API'si thread-güvenli değildir; \texttt{bpy} çağrıları
+yalnızca ana thread'de yapılabilir. Buna karşılık soket yazımı ana thread'i
+bloklamamalıdır, çünkü büyük bir mesh yayını sırasında arayüzün donması
+kabul edilemez. Kanca bu gerilimi üç kurala ayırarak çözer:
+
+\begin{enumerate}
+  \item \texttt{depsgraph\_update\_post} ve \texttt{frame\_change\_post}
+        geri çağrıları \emph{yalnızca} bir düğümü kirli olarak işaretler;
+        hiçbir veri okumaz, hiçbir şey serileştirmez.
+  \item Kalıcı bir \texttt{bpy.app.timers} zamanlayıcısı 30\,Hz'te çalışır;
+        kirli kümeyi birleştirir, anlık görüntü alır, serileştirir ve
+        çerçeveleri yazıcı kuyruğuna bırakır. Tüm \texttt{bpy} erişimi bu
+        fonksiyonun içindedir.
+  \item \texttt{WriterThread} yalnızca sokete yazar; \texttt{ReaderThread}
+        yalnızca okur ve gelen denetim mesajlarını (ACK, PING, LOD isteği)
+        kilitli bir kuyruğa koyar. Ana thread bu kuyruğu bir sonraki timer
+        turunda tüketir.
+\end{enumerate}
+
+Bu ayrım, ``\texttt{bpy} yalnızca ana thread'' kuralını ihlal etmeden soket
+G/Ç'sini eşzamanlı yürütmeyi sağlar. Zamanlayıcı 30\,Hz seçilmiştir: 60\,Hz
+bir birleştirme penceresi, tipik bir düzenleme hareketinde aynı düğümün birkaç
+kez gönderilmesine yol açarken; 15\,Hz, algılanabilir bir gecikme üretir.
+30\,Hz, insan etkileşimi için ``anlık'' sayılan aralığın üst sınırıdır ve
+tezin ön-kayıtlı p95 hedefiyle (100\,ms) uyumludur.
+
+\subsection{Kirli küme ve birleştirme}
+\label{sec:kirli-kume}
+
+Her düğüm, türüne göre ayrı bir kirli bayrağı taşır: transform, geometri,
+ışık, kamera ve materyal. Bayrakların ayrı tutulması, aynı düğümün yalnızca
+değişen yönünün gönderilmesini sağlar; bir ışık parlaklığı değiştiğinde mesh
+yeniden serileştirilmez.
+
+Değişim tespiti iki maliyet sınıfına ayrılmıştır. Transform için 16 float'lık
+dünya matrisi karşılaştırılır; bu, sahne büyüklüğünden bağımsız olarak
+sabit maliyetlidir. Geometri için depsgraph'ın hangi bileşeni güncellediğine
+bakılır ve nesne başına en az 100\,ms aralıkla \texttt{blake2b} özeti
+alınır. Özet, vertex konumları ve topoloji üzerinden hesaplanır; böylece
+yalnızca seçim veya görünürlük değişimi gibi geometriyi etkilemeyen
+güncellemeler yayın üretmez.
+
+Birleştirme, kirli kümeyi düğüm ve tür çiftine göre anahtarlar. Aynı anahtar
+için yalnızca en son revizyon tutulur; ara revizyonlar hiç serileştirilmez.
+Bu, sürükleme sırasında saniyede onlarca ara pozun ağa çıkmasını engeller.
+Birleştirme sonucu, düğüm başına artan bir \texttt{u32} revizyon numarasıyla
+damgalanır. Revizyon, düğümün \emph{içeriğinin} sürümüdür; mesajın değil.
+Böylece aynı revizyonun yeniden gönderilmesi idempotenttir.
+
+\subsection{Sahne anlık görüntüsü ve mesh serileştirme}
+\label{sec:mesh-serilestirme}
+
+Anlık görüntü, orijinal sahne yerine \emph{değerlendirilmiş} depsgraph
+üzerinden alınır. Bu, modifier'ların (Subdivision Surface, Decimate, Array)
+ve kısıtlayıcıların sonuçlarının aktarılmasını sağlar; sanatçının viewport'ta
+gördüğü ile Godot'un aldığı aynıdır. Değerlendirilmiş mesh üçgenleştirilir ve
+köşe normalleri okunur.
+
+Mesh serileştirmesinde iki ayrıntı görsel sonucu doğrudan etkiler. Birincisi
+\emph{köşe (split) normalleri}dir: Blender, keskin kenarlarda aynı konumu
+paylaşan köşeleri farklı normallerle saklar. Konuma göre kaynak yapmak bu
+normalleri ortalar ve düz gölgeli bir küp, yumuşak bir gradyanla çizilir.
+Kanca bu nedenle köşeleri \texttt{(vertex\_index, normal)} çiftine göre
+kaynaklar ve normali $10^{-5}$ duyarlılıkla yuvarlar. İkincisi sarım
+yönüdür: Blender üçgenleri saat yönünün tersine, Godot ise saat yönüne
+bekler. İndeks üçlüleri ters çevrilmeden aktarılırsa yüzeyler içten
+görünür. Bu iki kural, Bölüm~\ref{sec:sorunlar} içinde ayrıntılı olarak
+tartışılmıştır.
+
+Gönderilen mesh payload'ı konum, normal ve indeks dizilerinden oluşur;
+konum ve normaller \texttt{float32}, indeksler \texttt{u32}'dir. Kaynak
+işlemi sonrası köşe sayısı, orijinal köşe sayısından farklı olabilir; bu
+nedenle payload'da hem \texttt{vertex\_count} hem de \texttt{index\_count}
+açıkça taşınır. Alıcı taraf, dizileri doğrudan \texttt{ArrayMesh}'e bağlar;
+ek bir dönüştürme yapmaz.
+
+\subsection{Animasyon klipleri ve kesme listesi}
+\label{sec:klipler-kesmeler}
+
+Animasyonun her karede ağdan gönderilmesi, hem bant genişliğini hem de
+gecikmeyi doğrudan animasyon kalitesine bağlar. Kanca bunun yerine
+f-curve'ları sahnenin FPS değerinde bir kez örnekler ve \texttt{CLIP}
+mesajıyla gönderir. Klip, kanal başına zaman damgaları ve değerlerden oluşur;
+içeriği bir özetle (\texttt{blake2b}) damgalanır. Aynı özet yeniden
+gönderilmez. Godot klibi yerel bir \texttt{AnimationPlayer} içinde oynatır;
+Blender yalnızca zaman otoritesidir. Böylece ağ gecikmesi animasyonun
+akıcılığını bozmaz, yalnızca senkron hatası olarak görünür.
+
+Kamera kesmeleri, Blender zaman çizelgesindeki marker'lardan türetilir.
+Bir marker'ın \texttt{camera} alanı doluysa bu, o karede kesme olduğu
+anlamına gelir. \texttt{SHOTS} mesajı her kesme için kare numarası, saniye
+cinsinden zaman, kamera kimliği ve adı taşır. Godot tarafında kesme listesi
+zamana göre sıralıdır ve ikili aramayla taranır; kesme sınırında
+\texttt{Camera3D.current} atanır. Kesme listesinin ayrı bir mesaj olması,
+tezin konumlandırmasının da temelidir: kesme zamanlaması, türetilmiş bir yan
+etki değil, protokolün birinci sınıf verisidir.
+
+\subsection{LOD üretimi}
+\label{sec:lod-uretimi}
+
+Sunucu, istemciden gelen \texttt{LOD\_REQUEST} üzerine Decimate modifier'ı
+ile tek bir alt seviye üretir. Oran 0.35 seçilmiştir; bu, üçgen sayısını
+yaklaşık üçte bire indirirken silueti korur. Üretim sonucu düğüm başına
+önbelleğe alınır; mesh değişip önbellek temizlenene kadar aynı seviye ikinci
+kez üretilmez.
+
+Üretim her zaman anlamlı değildir. Çok düşük poligonlu bir mesh'te Decimate,
+tepe noktalarını birleştirerek sivri bir üçgene dönüşebilir. Bu nedenle
+$256$ üçgenin altındaki mesh'lerde alt seviye üretilmez ve istemciye
+\emph{boş} bir \texttt{LOD\_VARIANT} döner: \texttt{vertex\_count = 0},
+\texttt{index\_count = 0}. Bu, ``bu düğüm için o seviye yok'' anlamına gelir;
+istemci isteği kapatır, tam mesh'te kalır ve aynı seviyeyi yeniden istemez.
+Boş yanıt göndermek, istemcinin 3\,s zaman aşımına düşmesini ve aynı isteği
+tekrarlamasını önler. Bu karar, Bölüm~\ref{sec:sorunlar} içinde bir vaka
+olarak ele alınmıştır.
+
+\subsection{Bake}
+\label{sec:bake}
+
+Bake, canlı yolun alternatifi değil, kalıcı çıkışıdır. \texttt{blender -b}
+ile arka planda çalıştırılır; sahne yüklenir, anlık görüntü fonksiyonları
+canlı yolla aynı biçimde çalışır ve iki dosya üretilir:
+
+\begin{itemize}
+  \item \texttt{scene.glb}: glTF 2.0 ikili biçimi. NLA şeritleri, kameralar,
+        ışıklar ve materyaller dahil edilir; \texttt{export\_apply} ile
+        modifier'lar uygulanır, \texttt{export\_yup} ile eksen dönüşümü
+        yapılır.
+  \item \texttt{cutscene.json}: kesme listesi, klip manifestosu, düğüm
+        kimlikleri ve üretici sürüm bilgisi.
+\end{itemize}
+
+Blender 5.x'te glTF dışa aktarıcısının anahtar sözcükleri sürümden sürüme
+değişebildiği için, çağrıdan önce \texttt{get\_rna\_type().properties}
+üzerinden geçerli anahtarlar süzülür; beklenmeyen bir \texttt{TypeError}
+durumunda yalnızca zorunlu alanlarla yeniden denenir. Bu, bake'in bir API
+değişikliğinde tamamen kırılmasını önler. Yan dosyanın glTF içine gömülmesi
+yerine ayrı tutulması bilinçlidir: dosya insan tarafından okunabilir,
+sürümlenebilir ve motordan bağımsız olarak doğrulanabilir.
+
+\section{Godot istemcisi}
+\label{sec:godot-istemcisi}
+
+\subsection{Çalışma-zamanı döngüsü}
+\label{sec:runtime}
+
+\texttt{KancaRuntime} bir autoload'dur; oyun sahnesi yüklendiğinde kendiliğinden
+başlar ve \texttt{--kanca-connect} komut satırı seçeneği verilmişse bağlanır.
+Her karede soketten gelen çerçeveleri boşaltır, bağlantı durumunu ve
+istatistikleri günceller. G/Ç bloklaması yoktur; soket non-blocking modda
+okunur ve kısmi çerçeveler biriktirilir. Bu, bir çerçevenin ortasında gelen
+TCP segmentlerinin doğru birleştirilmesini sağlar.
+
+Bağlantı koptuğunda istemci 250\,ms'den başlayan üstel geri çekilme ile
+(yaklaşık $\pm\%20$ jitter) yeniden bağlanır; üst sınır 4\,s'dir.
+\texttt{HELLO} mesajında son gördüğü \texttt{generation} değerini bildirir.
+Sunucu aynı oturumsa yalnızca farkı, değilse \texttt{SCENE\_RESET} ve tam
+durumu gönderir.
+
+\subsection{Registry: kararlı kimlik}
+\label{sec:registry}
+
+Godot sahnesindeki düğümler oyun kodu tarafından tutulan referanslara
+sahiptir. Canlı senkronizasyonun bu referansları geçersiz kılması kabul
+edilemez. \texttt{KancaRegistry}, Blender'dan gelen kararlı \texttt{kanca\_id}
+değerini bir \texttt{NodePath}'e eşler ve düğümü yeniden oluşturmak yerine
+yerinde günceller. Bir düğüm silindiğinde yalnızca o düğüm serbest bırakılır;
+mesh değişiminde \texttt{MeshInstance3D.mesh} atanır, düğümün kendisi
+korunur. Bu tasarım, ``sahne yeniden yüklenmeden güncelleme'' koşulunun
+gerçekleşme biçimidir.
+
+\subsection{Applier: veriyi sahneye uygulamak}
+\label{sec:applier}
+
+\texttt{KancaApplier}, mesaj türüne göre tek bir uygulama noktasıdır:
+
+\begin{itemize}
+  \item \textbf{Transform:} yerel konum, dönüş ve ölçek; dünya matrisi
+        doğrudan yazılmaz, böylece ebeveyn hiyerarşisi korunur.
+  \item \textbf{Mesh:} konum, normal ve indeks dizilerinden \texttt{ArrayMesh}
+        oluşturulur; yüzey 0'a bağlanır. Eski mesh serbest bırakılır.
+  \item \textbf{Işık:} tür, renk, enerji, menzil ve gölge bayrağı.
+  \item \textbf{Kamera:} FOV, yakın/uzak düzlem ve aktiflik.
+  \item \textbf{Materyal:} Principled BSDF'in düz değerleri
+        (\texttt{base\_color}, \texttt{metallic}, \texttt{roughness},
+        \texttt{emission}) \texttt{StandardMaterial3D}'ye eşlenir.
+\end{itemize}
+
+Uygulama idempotenttir: aynı revizyon iki kez gelirse sahne değişmez.
+Bu özellik, ACK tabanlı yeniden gönderimin güvenli olmasının koşuludur.
+
+\subsection{Director: klipler ve kesmeler}
+\label{sec:director}
+
+\texttt{KancaDirector}, gelen her klip için bir \texttt{AnimationPlayer}
+oluşturur ve klibi adlandırılmış bir animasyon olarak ekler. Kesme listesi
+zamana göre sıralı bir dizide tutulur; her karede geçerli zaman hesaplanır ve
+kesme sınırı geçildiyse ilgili kamera aktif edilir.
+
+Zaman senkronizasyonu iki kademelidir. Sunucudan 10\,Hz'te gelen
+\texttt{TIME\_SYNC} mesajı hedef zamanı taşır. İstemci ile sunucu arasındaki
+fark 40\,ms'nin altındaysa taban zaman, hatanın \%20'si kadar kaydırılarak
+yumuşakça düzeltilir; üzerindeyse animasyon sert biçimde hedefe konumlanır
+(\texttt{seek}). Sert eşik, görünür bir sıçrama üretse de uzun süreli
+kaymayı önler; yumuşak düzeltme ise küçük sapmaları fark edilmeden kapatır.
+Bu iki modun eşiği, ölçüm düzeneğinde ayrıca raporlanır.
+
+\subsection{LOD yöneticisi}
+\label{sec:lod-manager}
+
+LOD kararı istemcide verilir, çünkü ekran-uzayı büyüklüğü kamera ve viewport
+bilgisine bağlıdır; sunucu bu bilgiye sahip değildir. İstemci her düğüm için
+Bölüm~\ref{sec:lod-tasarim}'da tanımlanan piksel yarıçapını hesaplar. Eşik
+200\,px'tir. Titremeyi önlemek için histerezis
+uygulanır: alt seviyeye geçiş $200 \times 0.85 = 170$\,px'in altında, tam
+seviyeye dönüş $200 \times 1.15 = 230$\,px'in üstünde gerçekleşir. İki eşik
+arasında seviye değişmez. Her geçişten sonra en az 150\,ms beklenir; bu,
+kamera bir sınırda gezerken istek fırtınasını engeller.
+
+İstenen seviye önbellekte yoksa \texttt{LOD\_REQUEST} gönderilir ve 3\,s
+zaman aşımı başlar. Zaman aşımında istemci tam mesh'te kalır ve aynı seviyeyi
+yeniden istemez; böylece yanıt vermeyen bir sunucu, istemciyi istek
+döngüsüne sokmaz.
+
+\subsection{İnceleme kamerası ve HUD}
+\label{sec:inceleme-kamerasi}
+
+Canlı önizlemenin doğrulanabilmesi için istemciye bağımsız bir inceleme
+kamerası eklenmiştir. \texttt{C} tuşu ile etkinleşir; sol tuş yörünge, sağ
+tuş veya kaydırma pan, tekerlek zoom, \texttt{F} çerçeveleme yapar. Bu
+kamera senkronizasyonun parçası değildir; yalnızca sanatçının Godot
+tarafındaki sonucu döndürerek karşılaştırmasını sağlar.
+
+HUD, bağlantı durumu, FPS, RTT, düğüm ve kesme sayıları ile LOD sayaçlarını
+gösterir. Bu sayaçlar teşhis içindir; ölçüm verisi HUD'dan değil, protokolün
+kendi olay kaydından üretilir.
+
+\section{Tel protokolü gerçeklemesi}
+\label{sec:protokol-gercekleme}
+
+\subsection{Çerçeveleme ve codec}
+\label{sec:cerceveleme}
+
+Her çerçeve şu dört alandan oluşur:
+
+\begin{lstlisting}[language=C,caption={Tel çerçevesi. \texttt{length}, opcode ve
+seq alanlarını kapsar; tüm alanlar küçük-endian'dır.},label={lst:cerceve}]
+u32 length   // opcode + seq + payload
+u16 opcode
+u32 seq
+u8  payload[length - 6]
+\end{lstlisting}
+
+Uzunluk alanı opcode ve seq'i de sayar; böylece alıcı, tek bir okuma ile
+çerçevenin tamamını ayırabilir. En büyük payload 16\,MiB ile sınırlıdır;
+bu sınır, bozuk bir uzunluk alanının belleği tüketmesini engeller. Sıra
+numarası (\texttt{seq}) tanılama ve kayıt (trace) için kullanılır; güvenilirlik
+sıra numarasına değil, revizyon/ACK mekanizmasına dayanır.
+
+Codec iki dilde ayrı ayrı yazılmıştır: \texttt{blender\_addon/kanca/protocol.py}
+ve \texttt{godot\_addon/addons/kanca/runtime/protocol.gd}. İki gerçeklemenin
+aynı baytları ürettiğini garanti etmek için \texttt{protocol/golden/vectors.json}
+içinde 24 adet sabit vektör tutulur. Her vektör bir opcode, alan değerleri ve
+beklenen bayt dizisinden oluşur; testler her iki dilde de aynı dosyayı okur.
+Bir codec değişikliği, diğer dil güncellenmeden testleri geçemez.
+
+\subsection{El sıkışma}
+\label{sec:el-sikisma}
+
+El sıkışma akışı Şekil~\ref{fig:el-sikisma}'de gösterilmiştir; gerçeklemede
+dört adım şöyledir:
+
+\begin{enumerate}
+  \item İstemci \texttt{HELLO} gönderir: istemci UUID'si ve son gördüğü
+        \texttt{generation}.
+  \item Sunucu \texttt{HELLO\_ACK} ile sürüm, FPS ve sahne adını bildirir.
+  \item Sunucu ya \texttt{SCENE\_RESET} (nesil değiştiyse) ya da doğrudan
+        \texttt{SHOTS} ve \texttt{WELCOME} gönderir.
+  \item Sunucu tam durumu yayınlar: düğümler, mesh'ler, materyaller, ışıklar,
+        kameralar ve klipler.
+\end{enumerate}
+
+Tam durum gönderimi sırasında her düğüm kendi revizyonuyla etiketlenir.
+İstemci uyguladıkça \texttt{ACK} gönderir; sunucu ACK tablosunu günceller.
+Kararlı durumda yalnızca ACK edilmemiş revizyonlar ve yeni değişiklikler
+gider.
+
+\subsection{Revizyon ve ACK}
+\label{sec:revizyon-ack}
+
+Sunucu her düğüm ve tür çifti için \emph{son ACK edilen} revizyonu saklar.
+Yeni bir değişiklik geldiğinde, ACK edilmemiş revizyonun üzerine yazılır;
+yani birleştirme ACK tablosuna göre yapılır. Bir sonraki turda fark, son
+gönderilene göre değil son ACK edilene göre üretilir. Bu kural üç durumu
+tek bir mekanizmayla çözer:
+
+\begin{itemize}
+  \item \textbf{Paket kaybı:} ACK gelmediği için revizyon bir sonraki turda
+        yeniden gönderilir.
+  \item \textbf{Geri baskı:} Kuyruk dolduğunda düşen bir bulk mesaj, ACK
+        gelmediği için kendiliğinden telafi edilir.
+  \item \textbf{Yeniden bağlanma:} İstemci son gördüğü nesli bildirir;
+        sunucu ACK tablosunu sıfırlayıp tam durum gönderir.
+\end{itemize}
+
+``Son gönderilene göre fark'' yaklaşımı, düşen bir mesajdan sonra sessiz ve
+kalıcı bir sapma üretir; çünkü sunucu mesajı gönderdiğini sanır. ACK tabanlı
+yaklaşım bu sınıf hatayı yapısal olarak ortadan kaldırır.
+
+\subsection{Öncelik sınıfları ve sıra koruması}
+\label{sec:oncelik}
+
+Yazıcı iki mantıksal kuyruk kullanır: \emph{control} (transform, kamera,
+zaman, kesme; 2048 çerçeve) ve \emph{bulk} (mesh, materyal, klip; 64
+çerçeve). Control kuyruğu dolduğunda en eski çerçeve atılır; bulk kuyruğu
+dolduğunda yeni çerçeve düşürülür ve \texttt{dropped\_bulk} sayacı artar.
+Düşen bir bulk çerçevesi kalıcı kayıp değildir: ACK tablosu son uygulanan
+revizyonu tuttuğu için en güncel revizyon bir sonraki turda yeniden
+üretilir. Ancak iki kuyruk ayrı olsa da yazıcı küresel giriş sırasını
+korur: bir bulk çerçeve, kendisinden önce kuyruğa giren control çerçevesini
+geçemez.
+
+Bu sıra garantisi, bir düğümün \texttt{NODE\_UPSERT}'inin her zaman
+\texttt{MESH\_REPLACE}'inden önce gitmesini sağlar. İstemci, henüz
+oluşmamış bir düğüme ait mesh'i alırsa payload'ı bekletir; düğüm oluşunca
+uygular ve ACK'i ancak ondan sonra gönderir. Aksi hâlde sunucu, hiç
+uygulanmamış bir revizyonu teslim edilmiş sayardı.
+
+\subsection{Zaman senkronizasyonu}
+\label{sec:zaman-senkronizasyonu}
+
+Sunucu 10\,Hz'te \texttt{TIME\_SYNC} yayınlar: sahne zamanı, kare numarası,
+oynatma hızı ve oynatma durumu. İstemci ayrıca 1\,Hz'te \texttt{PING}
+gönderir; \texttt{PONG} gidiş-dönüş süresi üstel hareketli ortalamayla
+izlenir. RTT/2, saat farkı kestirimi için başlangıç değeri olarak kullanılır;
+asıl hizalama \texttt{TIME\_SYNC} mesajlarındaki sahne zamanına göre yapılır.
+Loopback'te RTT tipik olarak birkaç milisaniyedir; bu nedenle 40\,ms'lik sert
+eşik pratikte yalnızca gerçek bir sapma olduğunda devreye girer.
+
+\section{Canlı ve bake yollarının yakınsaması}
+\label{sec:yakinsama}
+
+Tezin hibrit iddiası, iki yolun aynı sahne modelini paylaşmasına dayanır.
+Gerçeklemede bu, tek bir kaynak fonksiyonlar kümesiyle sağlanır:
+\texttt{snapshot.py} düğüm bilgisini, \texttt{anim.py} klipleri,
+\texttt{shots.py} kesme listesini üretir. Canlı yol bu fonksiyonların
+çıktısını protokol mesajlarına, bake yolu ise aynı çıktıyı GLB ve yan
+dosyaya yazar. İki yol arasındaki tek fark taşıma biçimidir.
+
+Yan dosya, kesme listesini ve klip manifestosunu glTF'in dışında tutar.
+Godot tarafında bir \texttt{EditorScenePostImport} betiği bu dosyayı okur,
+\texttt{KancaBakedPlayer} düğümünü ve kesme listesini kurar. Böylece bake
+çıktısı, canlı yolun çalışma-zamanı bileşenlerinin aynısını kullanır;
+oyun kodu açısından canlı ve bake edilmiş sahne arasında fark yoktur.
+
+Yakınsama, beşinci bölümde iki ölçütle sınanacaktır: aynı zamanda aynı
+kameranın seçilmesi (kesme hatası, kare) ve aynı klip fazının üretilmesi
+(poz hatası, cm). Bu bölümde yalnızca ölçümün \emph{nasıl} yapılacağı
+tanımlanmıştır; sayılar değerlendirme bölümüne aittir.
+
+\section{Kanca Studio}
+\label{sec:studio}
+
+Çekirdek iki ayrı süreçten oluştuğu için, demo ve ölçüm sırasında süreç
+yönetimi ayrı bir yük getirir. \texttt{app/kanca\_studio.py}, PySide6 ile
+yazılmış tek pencereli bir denetleyicidir:
+
+\begin{itemize}
+  \item Blender'ı headless başlatır (\texttt{blender -b sahne.blend -P
+        start\_live.py}) ve portun açılmasını bekler.
+  \item Port açılınca Godot'u \texttt{--kanca-connect} ile başlatır.
+  \item Bake'i çalıştırır ve çıktı yolunu gösterir.
+  \item Başlattığı tüm süreçleri \texttt{SIGTERM}, gerekirse
+        \texttt{SIGKILL} ile kapatır.
+\end{itemize}
+
+Studio, tezin katkısı değildir; ancak ölçüm harness'ının tek komutla
+çalışabilmesi ve demonun tekrarlanabilir olması için gereklidir. Uygulama,
+Blender ve Godot'u \texttt{PATH}'ten arar; yollar ayarlardan değiştirilebilir.
+
+\section{Test stratejisi}
+\label{sec:test}
+
+Testler üç katmana ayrılmıştır (Tablo~\ref{tab:testler}). Amaç, hataların
+mümkün olduğunca motor çalıştırmadan yakalanması; motor gerektiren testlerin
+ise tek komutla ve tekrarlanabilir biçimde koşmasıdır.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Katman & Kapsam & Araç \\
+    \midrule
+    Birim & Codec round-trip, golden baytlar, çerçeve sınırları &
+      \texttt{tests/protocol} \\
+    Bileşen & Anlık görüntü, split normal, LOD, bake çıktısı &
+      \texttt{tests/blender} \\
+    Sistem & Canlı sunucu $\leftrightarrow$ Godot turu, el sıkışma,
+      yeniden bağlanma & \texttt{tests/integration} \\
+    Duman & Tüm katmanların tek komutta koşulması &
+      \texttt{tests/smoke.sh} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Test katmanları ve kapsamları.}
+  \label{tab:testler}
+\end{table}
+
+Codec testleri, her opcode için kodla-çöz döngüsünün alanları koruduğunu ve
+24 golden vektörün bayt-bayt eşleştiğini doğrular. Bileşen testleri headless
+Blender içinde çalışır: düz gölgeli bir küpün 24 ayrı köşeye ayrıldığı,
+yumuşak gölgeli bir modelde köşelerin paylaşıldığı, LOD alt seviyesinin
+üretildiği ve bake çıktısının yan dosyayı içerdiği kontrol edilir. Sistem
+testi gerçek bir sunucu başlatır, Godot istemcisini bağlar ve ilk tam durumun
+uygulandığını doğrular.
+
+Duman testi (\texttt{tests/smoke.sh}) yedi grubu sırayla koşar ve tek bir
+özet satırı üretir. Bu betik, günlük geliştirme sırasında regresyonları
+yakalamanın birincil aracıdır; tezde raporlanan tüm ölçümler bu betiğin
+yeşil olduğu bir commit üzerinden alınacaktır.
+
+\section{Karşılaşılan sorunlar ve çözümleri}
+\label{sec:sorunlar}
+
+\subsection{Köşe normallerinin ortalanması}
+\label{sec:split-normal}
+
+İlk gerçeklemede mesh'ler konuma göre kaynaklanıyordu. Sonuç, Godot'da düz
+gölgeli yüzeylerin yumuşak bir gradyanla çizilmesiydi; küpün kenarları
+belirsizleşiyor, sert yüzeyler plastik görünüyordu. Kök neden, Blender'ın
+aynı konumu paylaşan köşeleri farklı normallerle saklaması, kaynak işleminin
+ise bu normalleri tek bir değere indirgemesiydi.
+
+Çözüm, kaynak anahtarını \texttt{(vertex\_index, normal)} çifti yapmak ve
+normali $10^{-5}$ duyarlılıkla yuvarlamaktı. Düz gölgeli bir küp artık 8
+değil 24 köşe olarak gönderilir; yumuşak gölgeli bir modelde ise köşe sayısı
+üçgen sayısının altında kalır. Her iki durum da regresyon testine
+bağlanmıştır. Bu hata, görsel doğruluğun yalnızca ``mesh geldi mi?'' ile
+değil, normallerin ve sarımın doğruluğuyla ölçülmesi gerektiğini göstermiştir.
+
+\subsection{Sarım yönü}
+\label{sec:sarim}
+
+Blender üçgenleri saat yönünün tersine, Godot saat yönüne bekler. İndeksler
+olduğu gibi aktarıldığında yüzeyler içten görünür ve arka yüz ayıklama
+(backface culling) yanlış çalışır. Çözüm, her üçgenin ikinci ve üçüncü
+indeksini yer değiştirmektir. Bu dönüşüm serileştirme sırasında tek bir
+noktada yapılır ve codec'in değil, mesh üreticisinin sorumluluğundadır.
+
+\subsection{Anlamsız LOD seviyeleri}
+\label{sec:bos-lod}
+
+Decimate, 12 üçgenli bir küpü 0.35 oranıyla 4 üçgene indirdiğinde sivri bir
+üçgene dönüşür. İlk sürümde bu seviye yine de gönderiliyordu; istemci
+uzaklaşınca model bozuluyordu. İkinci sürümde üretim tamamen atlanıp istek
+yanıtsız bırakıldı; bu kez istemci 3\,s zaman aşımına düşüp aynı isteği
+tekrarlıyordu. Nihai çözüm, boş bir \texttt{LOD\_VARIANT} döndürmektir:
+istemci bunu ``seviye yok'' olarak yorumlar, tam mesh'te kalır ve isteği
+kapatır. Böylece hem görsel bozulma hem de istek döngüsü ortadan kalkar.
+
+\subsection{Son gönderilen değil, son ACK edilen}
+\label{sec:ack-vakasi}
+
+Delta tablosu başlangıçta ``son gönderilen revizyon'' üzerinden tutuluyordu.
+Kayıp bir mesajdan sonra sunucu, istemcinin o revizyonu aldığını varsayıyor;
+sonraki fark yanlış tabana göre üretiliyordu. Hata yalnızca paket kaybında
+değil, geri baskıda da ortaya çıkıyordu. Tablo ``son ACK edilen revizyon''
+olarak değiştirildiğinde her iki durum da kendiliğinden düzeldi. Bu vaka,
+tezin protokol katkısının en somut kanıtıdır: doğruluk, mesajın gönderilmiş
+olmasına değil, alıcının neyi uyguladığını bildirmesine bağlanmıştır.
+
+\section{Bölüm özeti}
+\label{sec:gercekleme-ozet}
+
+Bu bölümde Kanca'nın çalışan gerçeklemesi anlatılmıştır. Blender tarafında
+\texttt{bpy}'ye tek noktadan erişen, 30\,Hz'te birleştiren ve iki thread'li
+sunucuyla yayın yapan bir eklenti; Godot tarafında bağlantıyı, kaydı,
+uygulamayı, klipleri ve LOD'u yöneten bir çalışma-zamanı istemcisi
+kurulmuştur. İki taraf, 24 golden vektörle sınanan ikili bir protokolle
+haberleşir. Revizyon/ACK tabanlı delta, boş LOD yanıtı ve köşe normallerinin
+korunması, gerçekleme sırasında ortaya çıkan ve çözülen üç temsilî sorundur.
+
+Bir sonraki bölüm, bu sistemin ölçülmesini ele alır: deney düzeneği, metrikler,
+E1--E4 deneyleri ve elde edilen sonuçlar. Bu bölümde tanımlanan modül ve
+dosya adları, değerlendirme bölümündeki atıflarla birebir eşleşecek biçimde
+korunmuştur.

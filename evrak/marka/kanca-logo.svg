@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="190" viewBox="0 0 720 190" role="img" aria-label="Kanca — yatay logo">
+  <title>Kanca — yatay kilit</title>
+  <!-- isaret: 90x166 -> 59.4x109.6, kutu (32..91, 45..155) -->
+  <g transform="translate(-30.04 29.16) scale(0.66)">
+    <g fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="butt">
+      <circle cx="110" cy="40" r="13" stroke-width="6"/>
+      <path d="M110 53 L110 150 A34 34 0 0 0 178 150 L171 122" stroke-width="12"/>
+    </g>
+    <path d="M165 122 L177 123 L161 99 Z" fill="#000000"/>
+    <path d="M173 115 L181 116 L170 106 Z" fill="#000000"/>
+  </g>
+  <text x="118" y="118" font-family="Noto Sans, sans-serif" font-size="62" font-weight="700" letter-spacing="4" fill="#000000">KANCA</text>
+  <line x1="118" y1="132" x2="700" y2="132" stroke="#000000" stroke-width="1"/>
+  <text x="120" y="156" font-family="JetBrains Mono, monospace" font-size="14.5" letter-spacing="0.3" fill="#000000">Blender → Godot · canlı cutscene senkronizasyonu · MIT</text>
+</svg>

@@ -60,6 +60,7 @@ python3 app/kanca_studio.py        # doğrudan çalıştır
 |---|---|
 | **Canlı önizlemeyi başlat** | `blender -b <sahne> -P demo/blender/start_live.py` ile sunucuyu başlatır, port dinlemeye başlayınca Godot'u `--kanca-connect` ile açar |
 | **Godot önizlemesini aç** | Yalnızca Godot; çalışan bir sunucuya bağlanır |
+| **Godot editörü** | Projeyi Godot editöründe açar (`Ctrl+Shift+G`); **Proje klasörünü aç** yanındaki düğme klasörü dosya yöneticisinde açar |
 | **Blender'ı aç (düzenleme)** | Sahneyi normal Blender arayüzünde açar; `N` paneli → **Kanca** → *Start Live Sync* |
 | **Bake** | `demo/godot_project/bake/` altına GLB + `cutscene.json` üretir; Godot projesi içinde olduğu için import kendiliğinden tetiklenir |
 | **Demo sahnesini oluştur** | Prosedürel demo sahnesini seçili `.blend` yoluna yeniden üretir (temiz klonda `kanca_demo.blend` yoktur) |

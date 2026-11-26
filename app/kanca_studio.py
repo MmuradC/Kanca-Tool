@@ -199,6 +199,9 @@ ICONS = {
     "build": "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z",
     "upload": "M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z",
     "delete": "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+    "code": (
+        "M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"
+    ),
     "copy": "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
 }
 
@@ -534,10 +537,22 @@ class KancaStudio(QMainWindow):
             "Bake klasörünü aç", "outlined", "folder", "Bake çıktısının klasörünü dosya yöneticisinde aç"
         )
         self.open_bake_button.clicked.connect(self._open_bake_folder)
+        self.editor_button = button(
+            "Godot editörü", "tonal", "code",
+            "Godot projesini editörde açar (oyunu değil)  (Ctrl+Shift+G)",
+        )
+        self.editor_button.clicked.connect(self._open_godot_editor)
+        self.project_button = button(
+            "Proje klasörünü aç", "outlined", "folder",
+            "Godot projesinin klasörünü dosya yöneticisinde açar",
+        )
+        self.project_button.clicked.connect(self._open_project_folder)
         grid.addWidget(self.blender_button, 0, 0)
         grid.addWidget(self.godot_button, 0, 1)
         grid.addWidget(self.bake_button, 1, 0)
         grid.addWidget(self.open_bake_button, 1, 1)
+        grid.addWidget(self.editor_button, 2, 0)
+        grid.addWidget(self.project_button, 2, 1)
         session_card.body.addLayout(grid)
 
         prep = QLabel("Sahne hazırla")
@@ -608,6 +623,7 @@ class KancaStudio(QMainWindow):
             ("Ctrl+Enter", self._start_session),
             ("Ctrl+E", self._open_blender),
             ("Ctrl+G", self._open_godot),
+            ("Ctrl+Shift+G", self._open_godot_editor),
             ("Ctrl+B", self._bake),
             ("Ctrl+.", self._stop_all),
         ):
@@ -693,8 +709,8 @@ class KancaStudio(QMainWindow):
             self.log(f"[{role}] sahne bulunamadı: {self.scene_edit.text()}")
             self.snackbar.show_message("Sahne dosyası bulunamadı", error=True)
             return False
-        if role == "godot" and not GODOT_PROJECT.exists():
-            self.log(f"[godot] proje bulunamadı: {GODOT_PROJECT}")
+        if role in {"godot", "editor"} and not GODOT_PROJECT.exists():
+            self.log(f"[{role}] proje bulunamadı: {GODOT_PROJECT}")
             self.snackbar.show_message("Godot projesi bulunamadı", error=True)
             return False
         # QProcess reports "Failed to start" via errorOccurred; this just warns
@@ -752,6 +768,8 @@ class KancaStudio(QMainWindow):
         self.stop_button.setEnabled(any_running)
         self.blender_button.setEnabled(scene_ok and not blender_up)
         self.godot_button.setEnabled(not godot_up)
+        self.editor_button.setEnabled(not self._running("editor"))
+        self.project_button.setEnabled(GODOT_PROJECT.exists())
         self.bake_button.setEnabled(scene_ok and not self._running("bake"))
         self.open_bake_button.setEnabled(DEFAULT_BAKE.exists())
         self.demo_button.setEnabled(not self._running("demo"))
@@ -894,6 +912,15 @@ class KancaStudio(QMainWindow):
             ],
             on_done=done,
         )
+
+    def _open_godot_editor(self) -> None:
+        """Godot projesini editörde aç ("Godot önizlemesi" oyunu çalıştırır)."""
+        self._save_settings()
+        godot = self.settings.value("godot", "godot", str)
+        self._spawn("editor", godot, ["--editor", "--path", str(GODOT_PROJECT)])
+
+    def _open_project_folder(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(GODOT_PROJECT)))
 
     def _open_bake_folder(self) -> None:
         DEFAULT_BAKE.mkdir(parents=True, exist_ok=True)

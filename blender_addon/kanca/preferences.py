@@ -36,9 +36,16 @@ class KancaPreferences(bpy.types.AddonPreferences):
     )
     lod_ratio: bpy.props.FloatProperty(
         name="LOD ratio",
-        description="Decimate ratio for mesh LOD1",
+        description="Decimate ratio for mesh LOD1 (relative to the full mesh)",
         default=0.35,
         min=0.05,
+        max=0.95,
+    )
+    lod2_ratio: bpy.props.FloatProperty(
+        name="LOD2 ratio",
+        description="Decimate ratio for mesh LOD2 (relative to the full mesh, at most the LOD1 ratio)",
+        default=0.12,
+        min=0.02,
         max=0.95,
     )
 
@@ -50,6 +57,7 @@ class KancaPreferences(bpy.types.AddonPreferences):
         column.prop(self, "tick_hz")
         column.prop(self, "mesh_hz")
         column.prop(self, "lod_ratio")
+        column.prop(self, "lod2_ratio")
         column.label(text="Loopback only; the MVP has no authentication.", icon="INFO")
 
 

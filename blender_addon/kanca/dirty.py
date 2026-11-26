@@ -131,7 +131,11 @@ class KancaRuntime:
         self.port = int(getattr(prefs, "port", 7777))
         self.tick_hz = int(getattr(prefs, "tick_hz", 30))
         self.mesh_hz = int(getattr(prefs, "mesh_hz", 10))
-        self.lod_ratio = float(getattr(prefs, "lod_ratio", 0.35))
+        self.lod_ratio = float(getattr(prefs, "lod_ratio", lod.DEFAULT_RATIOS[1]))
+        # Both reduced levels are decimated from the full mesh, not from each
+        # other, so LOD2 never inherits LOD1's collapse artefacts.
+        lod2 = float(getattr(prefs, "lod2_ratio", lod.DEFAULT_RATIOS[2]))
+        self.lod_ratios = {1: self.lod_ratio, 2: min(lod2, self.lod_ratio)}
 
         self.server = server.KancaServer(self.host, self.port, log=self.log)
         self.nodes: dict[int, NodeState] = {}
@@ -437,7 +441,7 @@ class KancaRuntime:
             node = self.nodes.get(node_id)
             if node is None or node.mesh is None:
                 continue
-            level = max(1, min(int(level), 1))  # prototype: one reduced level
+            level = max(1, min(int(level), lod.MAX_LEVEL))
             if level in node.lod_failed:
                 # Known-impossible for this geometry, but still answer:
                 # a client that connected later has no memory of the
@@ -449,7 +453,9 @@ class KancaRuntime:
                 self.building_lod = True
                 try:
                     depsgraph = bpy.context.evaluated_depsgraph_get()
-                    built = lod.build_decimated(self.scene, node.obj, depsgraph, self.lod_ratio)
+                    built = lod.build_decimated(
+                        self.scene, node.obj, depsgraph, self.lod_ratios[level]
+                    )
                 except Exception:  # noqa: BLE001 - a failed LOD must not kill sync
                     self.log("LOD build failed:\n" + traceback.format_exc())
                     built = None

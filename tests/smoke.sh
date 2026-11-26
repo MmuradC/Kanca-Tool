@@ -65,9 +65,17 @@ if command -v "$GODOT" >/dev/null 2>&1; then
     fail "gdscript-applier" "see /tmp/kanca-gd-applier.log"
     grep -E "FAIL|ERROR|Parse" /tmp/kanca-gd-applier.log | tail -10 >&2 || true
   fi
+  if "$GODOT" --headless --path tests/godot_project --script res://lod_conformance.gd \
+      >/tmp/kanca-gd-lod.log 2>&1; then
+    record pass "gdscript-lod" "$(grep -o 'levels=.*' /tmp/kanca-gd-lod.log | tail -1)"
+  else
+    fail "gdscript-lod" "see /tmp/kanca-gd-lod.log"
+    grep -E "FAIL|ERROR|Parse" /tmp/kanca-gd-lod.log | tail -10 >&2 || true
+  fi
 else
   SKIP=$((SKIP + 1)); SUMMARY+=("$(printf '%-5s %-22s %s' "skip" "gdscript-codec" "godot not in PATH")")
   SKIP=$((SKIP + 1)); SUMMARY+=("$(printf '%-5s %-22s %s' "skip" "gdscript-applier" "godot not in PATH")")
+  SKIP=$((SKIP + 1)); SUMMARY+=("$(printf '%-5s %-22s %s' "skip" "gdscript-lod" "godot not in PATH")")
 fi
 
 # 3. Blender: snapshot, winding, LOD, bake --------------------------------
@@ -94,7 +102,7 @@ fi
 # 4. Live server <-> Godot runtime ----------------------------------------
 if command -v "$GODOT" >/dev/null 2>&1; then
   if python3 tests/integration/run_live_smoke.py >/tmp/kanca-live.log 2>&1; then
-    record pass "live-roundtrip" "$(grep -o 'nodes=.*lod1=[0-9]*' /tmp/kanca-live.log | tail -1)"
+    record pass "live-roundtrip" "$(grep -o 'nodes=.*lod2=[0-9]*' /tmp/kanca-live.log | tail -1)"
   else
     fail "live-roundtrip" "see /tmp/kanca-live.log"
     grep -E "FAKE_SERVER|KANCA_SMOKE|engine errors|ERROR" /tmp/kanca-live.log | tail -10 >&2 || true

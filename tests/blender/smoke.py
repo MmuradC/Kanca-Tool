@@ -162,6 +162,17 @@ def main() -> int:
         facts["lod_triangles"] = len(li) // 3
         facts["lod_ratio"] = round(ratio, 3)
 
+        # LOD2 is decimated from the full mesh with a smaller ratio and must be
+        # strictly coarser than LOD1, with the same winding.
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        lod2_result = lod.build_decimated(scene, hero, depsgraph, lod.DEFAULT_RATIOS[2])
+        check(lod2_result is not None, "LOD2 generation returned None")
+        l2v, l2n, l2i, _ = lod2_result
+        check(len(l2i) < len(li), f"LOD2 not coarser than LOD1: {len(l2i) // 3} >= {len(li) // 3}")
+        lod2_winding = winding_is_godot(l2v, l2n, l2i)
+        check(lod2_winding > 0.95, f"LOD2 winding not Godot-CW: {lod2_winding:.3f}")
+        facts["lod2_triangles"] = len(l2i) // 3
+
         with tempfile.TemporaryDirectory(prefix="kanca-bake-") as tmp:
             result = bake.bake_scene(scene, tmp, log=lambda _m: None)
             glb = Path(result["glb"])
@@ -223,10 +234,11 @@ def main() -> int:
 
     print(
         "KANCA_BLENDER_SMOKE ok nodes=%d cameras=%d lights=%d meshes=%d shots=%d "
-        "clips=%d clip_samples=%d hero_tris=%d lod_tris=%d lod_ratio=%.3f glb=%d" % (
+        "clips=%d clip_samples=%d hero_tris=%d lod_tris=%d lod2_tris=%d lod_ratio=%.3f glb=%d" % (
             len(infos), len(cameras), len(lights), len(meshes), len(shots),
             facts["clips"], facts["clip_samples"],
-            facts["hero_triangles"], facts["lod_triangles"], facts["lod_ratio"], facts["glb_bytes"],
+            facts["hero_triangles"], facts["lod_triangles"], facts["lod2_triangles"],
+            facts["lod_ratio"], facts["glb_bytes"],
         ),
         flush=True,
     )

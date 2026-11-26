@@ -1,8 +1,11 @@
-"""Mesh LOD variant generation (prototype level 1).
+"""Mesh LOD variant generation (levels 1 and 2).
 
 Uses Blender's Decimate modifier on a temporary copy of the evaluated mesh.
 The temporary object is moved out of view and removed immediately; the sync
 engine sets ``building_lod`` so its own depsgraph handler ignores the churn.
+
+LOD0 is the full mesh.  LOD1 and LOD2 are each decimated from LOD0 with their
+own ratio (``DEFAULT_RATIOS``; the add-on preferences override them).
 """
 
 from __future__ import annotations
@@ -17,6 +20,11 @@ from . import blender_api as api
 # destroy the silhouette: a 12-triangle cube at ratio 0.35 collapses into a
 # 4-triangle spike.  Such meshes simply never get a reduced level.
 MIN_TRIANGLES = 256
+
+#: Highest reduced level the server builds (the client asks for 1..MAX_LEVEL).
+MAX_LEVEL = 2
+#: Decimate ratio per reduced level, relative to the full mesh.
+DEFAULT_RATIOS = {1: 0.35, 2: 0.12}
 
 
 def build_decimated(

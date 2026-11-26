@@ -37,7 +37,7 @@ def main() -> int:
         print("KANCA_GUI already running", flush=True)
         return 0
 
-    prefs = SimpleNamespace(host=args.host, port=args.port, tick_hz=30, mesh_hz=10, lod_ratio=0.35)
+    prefs = SimpleNamespace(host=args.host, port=args.port, tick_hz=30, mesh_hz=10, lod_ratio=0.35, lod2_ratio=0.12)
     try:  # addon etkinse kullanıcı tercihlerini kullan (port vb. panelde görünsün)
         prefs = bpy.context.preferences.addons["kanca"].preferences
         prefs.host = args.host

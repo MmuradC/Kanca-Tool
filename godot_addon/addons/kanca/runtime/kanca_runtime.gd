@@ -78,6 +78,8 @@ var _pending_clip: Dictionary = {}
 var _pending_state: Dictionary = {}
 # node_id -> true for nodes whose pose comes from a local AnimationPlayer.
 var _clip_nodes: Dictionary = {}
+## ``--kanca-lod-level`` is parsed before the LOD manager exists.
+var _cli_lod_force: int = -1
 
 
 func _ready() -> void:
@@ -100,6 +102,7 @@ func _ready() -> void:
 	lod.request_variant.connect(_on_lod_request)
 	if "--kanca-lod-off" in OS.get_cmdline_user_args():
 		lod.enabled = false
+	lod.force_level = _cli_lod_force
 
 	if auto_connect:
 		_connect_deferred.call_deferred()
@@ -134,6 +137,15 @@ func disconnect_from_server() -> void:
 
 func set_lod_enabled(value: bool) -> void:
 	lod.set_enabled(value)
+
+
+func is_lod_enabled() -> bool:
+	return lod != null and lod.enabled
+
+
+## -1: automatic (distance based); 0..2: pin every mesh to that LOD level.
+func set_lod_force_level(level: int) -> void:
+	lod.set_force_level(level)
 
 
 func is_ready() -> bool:
@@ -175,7 +187,9 @@ func stats() -> Dictionary:
 		"playback": director.playback_time if director != null else 0.0,
 		"lod0": int(levels.get(0, 0)),
 		"lod1": int(levels.get(1, 0)),
+		"lod2": int(levels.get(2, 0)),
 		"lod_enabled": lod.enabled if lod != null else false,
+		"lod_force": lod.force_level if lod != null else -1,
 		"meshes": registry.mesh_ids().size() if registry != null else 0,
 		"clips": _clip_nodes.size(),
 		"pending": _pending_state.size(),
@@ -724,4 +738,11 @@ func _apply_cli_args() -> void:
 			"--kanca-lod-off":
 				if lod != null:
 					lod.enabled = false
+			"--kanca-lod-level":
+				# Pin every mesh to one level (0, 1, 2); "auto" or -1 restores
+				# distance-based selection.
+				if i + 1 < args.size():
+					var value := str(args[i + 1])
+					_cli_lod_force = -1 if value == "auto" else clampi(int(value), -1, 2)
+					i += 1
 		i += 1

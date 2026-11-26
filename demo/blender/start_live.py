@@ -48,7 +48,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=7777)
     parser.add_argument("--tick-hz", type=int, default=30)
     parser.add_argument("--mesh-hz", type=int, default=10)
-    parser.add_argument("--lod-ratio", type=float, default=0.35)
+    parser.add_argument("--lod-ratio", type=float, default=0.35, help="LOD1 Decimate ratio")
+    parser.add_argument("--lod2-ratio", type=float, default=0.12, help="LOD2 Decimate ratio")
     parser.add_argument(
         "--no-play",
         action="store_true",
@@ -73,6 +74,7 @@ def main() -> int:
         tick_hz=args.tick_hz,
         mesh_hz=args.mesh_hz,
         lod_ratio=args.lod_ratio,
+        lod2_ratio=args.lod2_ratio,
     )
 
     scene = bpy.context.scene

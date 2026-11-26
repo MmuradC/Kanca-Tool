@@ -276,11 +276,12 @@ Sunucu, her `(node_id, kind)` çifti için son ACK edilen revizyonu tutar ve del
 
 1. İstemci, ekran-uzayı piksel yarıçapını hesaplar:
    `r_px = r_world * viewport_h / (2 * tan(fov/2) * distance)`
-2. Tek eşik `200` px; histerezis `0.85` ile aşağı geçiş `170` px (`200*0.85`), yukarı geçiş `230` px (`200*1.15`); her geçişten sonra minimum 150 ms bekleme. MVP tek indirgenmiş seviye (`LOD1`) üretir.
+2. Üç seviye vardır: `LOD0` tam mesh, `LOD1` ve `LOD2` sunucunun Decimate varyantları (oranlar tam mesh'e göre `0.35` ve `0.12`, Blender eklenti tercihlerinden değiştirilebilir). İki eşik vardır: `LOD0|LOD1` için `200` px, `LOD1|LOD2` için `80` px. Her eşikte histerezis `0.85`: kabalaşma `t*0.85` altında (`170` / `68` px), incelme `t*1.15` üstünde (`230` / `92` px); her geçişten sonra en az 150 ms bekleme. Kamera uzağa kestiğinde istemci `LOD0`'dan doğrudan `LOD2`'ye inebilir; yalnızca gereken seviye istenir, beklerken eldeki en yakın ince seviye gösterilir.
+   Tam mesh değişince (`MESH_REPLACE`) istemci önbellekteki varyantları atar ve yenilerini istemeden önce 1 s bekler; düzenlenen bir nesne her ara durumda sunucuya Decimate yaptırmaz.
 3. Gereken seviye önbellekte yoksa `LOD_REQUEST{node_id, level}` gönderilir.
 4. Sunucu `LOD_VARIANT{node_id, level, base_rev, topology_hash, flags, vertex_count, index_count, positions, normals, indices}` döner.
 5. Arka plan aktörleri için güncelleme hızı 10-15 Hz'e düşürülür. Bu bir **istemci politikasıdır**: MVP'de `NODE_UPSERT` böyle bir alan taşımaz, hız sınırı sunucunun `mesh_hz`/`lod` tercihlerinde ve istemcinin LOD yöneticisindedir.
-6. Sunucu bir seviyeyi üretemezse (`vertex_count=0`, `index_count=0`, `flags=0`) **boş** bir `LOD_VARIANT` döner. Bu, "bu düğüm için o seviye yok" demektir: istemci isteği kapatır, `LOD0`'da kalır ve aynı seviyeyi yeniden istemez. MVP'de Decimate, `MIN_TRIANGLES = 256` altındaki mesh'lerde anlamlı sonuç vermediği için (12 üçgenli bir küp 4 üçgene düşüp sivri bir üçgene dönüşür) üretim yapılmaz. Boş yanıt göndermek, istemcinin 3 s zaman aşımına düşmesini önler.
+6. Sunucu bir seviyeyi üretemezse (`vertex_count=0`, `index_count=0`, `flags=0`) **boş** bir `LOD_VARIANT` döner. Bu, "bu düğüm için o seviye yok" demektir: istemci isteği kapatır, bir alt seviyede kalır ve o seviyeyi (ve üstünü) yeniden istemez. MVP'de Decimate, `MIN_TRIANGLES = 256` altındaki mesh'lerde anlamlı sonuç vermediği için (12 üçgenli bir küp 4 üçgene düşüp sivri bir üçgene dönüşür) üretim yapılmaz. Boş yanıt göndermek, istemcinin 3 s zaman aşımına düşmesini önler.
 
 ## 9. Yeniden bağlanma
 

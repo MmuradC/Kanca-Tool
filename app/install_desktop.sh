@@ -15,10 +15,15 @@ ICONS="$DATA/icons/hicolor"
 BIN="$HOME/.local/bin"
 ENTRY="$APPS/kanca-studio.desktop"
 LAUNCHER="$BIN/kanca-studio"
+# Godot editörü ayrı bir girdi: proje terminal olmadan açılabilsin.
+EDITOR_ENTRY="$APPS/kanca-godot.desktop"
+EDITOR_LAUNCHER="$BIN/kanca-godot"
+GODOT_BIN="${GODOT:-$(command -v godot || echo godot)}"
+PROJECT="$ROOT/demo/godot_project"
 SVG="$ROOT/evrak/marka/kanca-icon.svg"
 
 if [[ "${1:-}" == "--remove" ]]; then
-  rm -f "$ENTRY" "$LAUNCHER" \
+  rm -f "$ENTRY" "$LAUNCHER" "$EDITOR_ENTRY" "$EDITOR_LAUNCHER" \
     "$ICONS/scalable/apps/kanca-studio.svg" "$ICONS/256x256/apps/kanca-studio.png"
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1 || true
   echo "Kaldırıldı."
@@ -33,6 +38,13 @@ cat > "$LAUNCHER" <<EOF
 exec "$PYTHON" "$HERE/kanca_studio.py" "\$@"
 EOF
 chmod +x "$LAUNCHER" "$HERE/kanca_studio.py"
+
+# Godot editörünü doğrudan bu projeyle açan launcher.
+cat > "$EDITOR_LAUNCHER" <<EOF
+#!/usr/bin/env bash
+exec "$GODOT_BIN" --editor --path "$PROJECT" "\$@"
+EOF
+chmod +x "$EDITOR_LAUNCHER"
 
 # Icon: SVG for scalable lookups plus a PNG for launchers without SVG support.
 cp "$SVG" "$ICONS/scalable/apps/kanca-studio.svg"
@@ -67,11 +79,28 @@ StartupNotify=true
 StartupWMClass=kanca-studio
 EOF
 
+cat > "$EDITOR_ENTRY" <<EOF
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Kanca (Godot editörü)
+GenericName=Godot editor for the Kanca demo project
+Comment=Kanca demo projesini Godot editöründe açar
+Exec=$EDITOR_LAUNCHER
+Path=$ROOT
+Icon=kanca-studio
+Terminal=false
+Categories=Graphics;3DGraphics;
+Keywords=kanca;godot;editor;proje;
+StartupNotify=true
+EOF
+
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1 || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$ICONS" >/dev/null 2>&1 || true
 
 echo "Kuruldu:"
 echo "  menü girdisi : $ENTRY"
 echo "  komut        : $LAUNCHER"
+echo "  editör       : $EDITOR_LAUNCHER"
 echo "rofi: rofi -show drun   (\"kanca\" yaz)   |   terminal: kanca-studio"
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "not: $BIN PATH'te değil; rofi drun yine de çalışır." ;; esac

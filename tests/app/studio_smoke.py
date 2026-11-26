@@ -15,6 +15,7 @@ import os
 import shutil
 import socket
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -23,7 +24,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "app"))
 
-from PySide6.QtCore import QProcess  # noqa: E402
+from PySide6.QtCore import QProcess, QSettings  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import kanca_studio  # noqa: E402
@@ -53,6 +54,9 @@ def main() -> int:
         return 1
 
     app = QApplication([])
+    # Keep the run's random port and scene out of the user's real Studio settings.
+    settings_dir = tempfile.mkdtemp(prefix="kanca-studio-settings-")
+    QSettings.setPath(QSettings.Format.NativeFormat, QSettings.Scope.UserScope, settings_dir)
     window = kanca_studio.KancaStudio()
     port = free_port()
     window.scene_edit.setText(str(kanca_studio.DEFAULT_SCENE))

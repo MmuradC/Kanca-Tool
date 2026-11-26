@@ -70,15 +70,17 @@ temizlenmiyordu.
 | E2 | demo sahnesi, 4 kesme / 3 animasyon | kesme uyuşmazlığı **0**, konum/ölçek hatası **0**, dönüş **9.7×10⁻⁶°** (274 anahtar); bake **0.13 s** |
 | E3 | 10 s, 10 Hz | anlık görüntü **202 KiB**, **68 B/düzenleme**, oran ~3.0×10³ |
 | E5 | 20 mesh × 320 üçgen, tek LOD seviyesi (oran 0.35) | üçgen 6400 → 2240 (**−65 %**), bayt 538 → 189 KiB (**−64.9 %**), boş yanıt 0 |
-| E4 | 60 s (doğrulama), 5 Hz, 1 yeniden bağlanma | RSS 353.7 → 355.4 MB (**+1.7 MB**) |
+| E4 | 60 s (doğrulama), 5 Hz | RSS 353.7 → 355.4 MB (**+1.7 MB**) |
+| E4 | **30 dk**, 5 Hz, ortada 1 yeniden bağlanma | RSS 345.5 → 379.8 MB (**+34.3 MB**, eşik < 50 MB), 102 düğüm sabit, 16 589 çerçeve |
 
 Kabul eşiği p95 ≤ 100 ms; ölçülen 19.3 ms. E3'teki pencere bütçesinin %62'si
 `TRANSFORM`, %37'si `TIME_SYNC` (10 Hz sabit yük).
 
 ## Bilinen sınırlar ve açık sorular
 
-- **30 dakikalık soak koşulmadı**; 60 s'lik doğrulama yalnızca harness'ın
-  çalıştığını gösteriyor.
+- 30 dakikalık soak koşuldu (+34.3 MB) ama **log saklanmadı**: "istisna yok"
+  ifadesi RSS/düğüm/çerçeve eğrilerinden çıkarıldı, süreç çıktısından değil.
+  Sonraki koşuda `run.py` çıktısı dosyaya alınmalı.
 - E5 tek bir LOD seviyesi ve tek bir oran (0.35) ölçüyor; çok seviyeli LOD
   gelecek çalışma olduğu için ölçülecek bir şey de yok. Histerezis nedeniyle
   oluşan geçiş sayısı (kabul ölçütündeki "geçiş sayısı sınırlı") istemci

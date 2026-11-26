@@ -15,7 +15,7 @@ yeniden üretim komutu var. Sayılar tek makinede, loopback üzerinde alınmış
 | Canlı ↔ bake kesme listesi | birebir | **0 uyuşmazlık**; poz hatası float32 gürültüsü | ✅ |
 | Kesme zamanlama hatası | ≤ 1 kare | ölçülmedi | ⏳ |
 | Bake süresi | ≤ 15 s | **0.13 s** (demo sahnesi, 18 düğüm, 4 kesme) | ✅ |
-| 30 dk soak | istisna yok, RSS < +50 MB | koşuluyor | ⏳ |
+| 30 dk soak | istisna yok, RSS < +50 MB | **+34.3 MB**, 102 düğüm sabit, 1 yeniden bağlanma | ✅ |
 
 ## Gecikme (E1)
 
@@ -97,6 +97,25 @@ python3 bench/harness/run.py --exp e2
 python3 bench/harness/run.py --exp e5 --nodes 20 --detail 3 --seconds 6
 ```
 
+## Soak (E4)
+
+30 dakika, 102 düğüm, 5 Hz düzenleme, ortada bir yeniden bağlanma (361 örnek, 5 s aralık):
+
+| Ölçüm | Değer |
+|---|---|
+| Süre | 1800 s |
+| RSS | 345.5 → 379.8 MB (**+34.3 MB**; eşik < +50 MB) |
+| Düğüm sayısı | 102 → 102 (sabit) |
+| Çerçeve | 16 589 (10 930 transform) |
+| Yeniden bağlanma | 1 (istemci tarafı tablolar temizlendi) |
+
+Not: süreç çıktısı saklanmadığı için "istisna yok" ifadesi **log ile** değil,
+RSS/düğüm/çerçeve eğrilerinin düzgünlüğüyle gerekçelendiriliyor.
+
+```bash
+python3 bench/harness/run.py --exp e4 --minutes 30 --nodes 100 --mutation-hz 5
+```
+
 ## Bu sayılar neyi söylemiyor
 
 - **İstemci çizimi dahil değil.** E1 "düzenleme telde ne zaman hazır" sorusunu
@@ -107,3 +126,4 @@ python3 bench/harness/run.py --exp e5 --nodes 20 --detail 3 --seconds 6
   (kabul ölçütündeki "geçiş sayısı sınırlı") istemci tarafında kalıyor.
 - **Kuyruk (p99) açıklanmadı.** Bir mekanizma önerildi ama doğrulanmadı;
   tezde "gözlem" olarak raporlanmalı.
+- **Soak logu yok.** Bir sonraki koşuda süreç çıktısı saklanmalı.

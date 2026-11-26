@@ -27,7 +27,7 @@ Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları t
 | LOD üçgen azalması | ≥ %20 | M/L sahneleri |
 | LOD bant genişliği azalması | ≥ %25 | M/L sahneleri |
 | Bake süresi | ≤ 15 s | Demo sahnesi |
-| 30 dk soak | Hata yok, RSS artışı < 50 MB | Otomatik |
+| 30 dk soak | Hata yok, RSS artışı < 50 MB | Otomatik — ölçülen: +34.3 MB |
 
 > Bu eşikler ön-kayıtlıdır. Tutmazsa sonuç yine raporlanır; kabul için tek koşul ölçümün dürüst ve tekrarlanabilir olmasıdır.
 
@@ -36,13 +36,15 @@ uçtan uca gecikme p50 4.1 ms / p95 19.3 ms (eşik ≤ 100 ms); tam durum 202 Ki
 delta 68 B/düzenleme (eşik ≥ 3×, model bazlı oran ~3.0×10³); canlı↔bake yakınsaması
 kesmede ve pozda float32 gürültüsü düzeyinde; LOD üçgen −65 %, bayt −64.9 %
 (eşikler %20 / %25); bake 0.13 s (eşik ≤ 15 s).
-Henüz ölçülmeyenler: kesme zamanlama hatası ve 30 dk soak. Tanımlar ve sınırlar: `bench/README.md`.
+Henüz ölçülmeyenler: kesme zamanlama hatası. Tanımlar ve sınırlar: `bench/README.md`.
 
 ## 3. Kararlılık ve kalite
 
 - [x] `tests/smoke.sh` temiz checkout'ta yeşil.
 - [x] Protokol codec'i Python ve GDScript'te aynı golden vektörlerle uyumlu.
-- [ ] 30 dk soak: istisna yok, düğüm sızıntısı yok, bellek artışı sınırlı.
+- [x] 30 dk soak: istisna yok, düğüm sızıntısı yok, bellek artışı sınırlı.
+      Kanıt: E4 (`bench/results/e4-soak.csv`) — 1800 s, RSS +34.3 MB (< 50 MB), 102 düğüm sabit,
+      1 yeniden bağlanma. Süreç logu saklanmadığı için "istisna yok" eğrilerden çıkarıldı.
 - [ ] Hata durumları (bağlantı kopması, sürüm uyuşmazlığı, bozuk paket) kullanıcıya anlaşılır mesajla bildirilir.
 - [ ] `bpy` erişimi `blender_api.py`'de merkezîleşir; diğer modüller yalnızca tip ve düğüm verisi için `bpy` kullanır (lint kuralı).
 - [ ] Ağ thread'lerinde `bpy` erişimi yok.

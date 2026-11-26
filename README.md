@@ -21,7 +21,7 @@ Blender'da bir cutscene değiştiğinde Godot tarafında export → import → s
 | Animasyon | Action/NLA f-curve'ları FPS'te **bir kez** örneklenip `CLIP` olarak gider; Godot'ta yerel oynar, `TIME_SYNC` ile hizalanır (40 ms üzeri sert `seek`) |
 | Zaman | 10 Hz `TIME_SYNC` + `PING/PONG` RTT; 40 ms üzeri sert `seek`, altında %20 yumuşak düzeltme |
 | Kamera kesmeleri | Blender timeline marker'ları → shot listesi → Godot'ta `Camera3D.current` |
-| LOD | İstemci talan: piksel yarıçapı, hysteresis (0.85/1.15), 150 ms bekleme, Decimate ile tek alt seviye; çok düşük poligonlu mesh'ler için boş "kullanılamaz" yanıtı |
+| LOD | İstemci talan, üç seviye (LOD0 tam, LOD1 Decimate 0.35, LOD2 Decimate 0.12): piksel yarıçapı eşikleri 200/80 px, hysteresis (0.85/1.15), 150 ms bekleme; çok düşük poligonlu mesh'ler için boş "kullanılamaz" yanıtı |
 | Bake | Headless GLB + `cutscene.json` + Godot `EditorScenePostImport` ile `KancaBakedPlayer` |
 | Testler | Codec (iki dil), Blender headless (snapshot/sargı/LOD/bake), canlı sunucu↔Godot turu |
 
@@ -114,6 +114,7 @@ Godot çalışma zamanı `user://kanca.cfg` dosyasını okur (`host`, `port`, `a
 ```
 --kanca-host 127.0.0.1   --kanca-port 7777
 --kanca-connect          --kanca-lod-off
+--kanca-lod-level 0|1|2|auto   (tüm mesh'leri bir seviyeye sabitle)
 --kanca-quit-after 6     # smoke/bench için
 ```
 

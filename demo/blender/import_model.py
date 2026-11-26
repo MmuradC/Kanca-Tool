@@ -65,6 +65,27 @@ def _camera(scene, name: str, location: Vector, look_at: Vector, lens: float, ra
     return obj
 
 
+def decimate(ratio: float) -> int:
+    """Collapse every mesh to ``ratio`` of its triangles; returns the mesh count."""
+    count = 0
+    for obj in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
+        modifier = obj.modifiers.new("KancaLiveDecimate", "DECIMATE")
+        modifier.decimate_type = "COLLAPSE"
+        modifier.ratio = max(0.01, min(1.0, ratio))
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+        count += 1
+    return count
+
+
+def triangle_count() -> int:
+    return sum(
+        sum(max(len(poly.vertices) - 2, 0) for poly in obj.data.polygons)
+        for obj in bpy.context.scene.objects
+        if obj.type == "MESH"
+    )
+
+
 def build(model: Path) -> bpy.types.Scene:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -155,6 +176,7 @@ def main(argv: list[str]) -> int:
         return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
 
     model, url, out = option("--model"), option("--url"), option("--out")
+    ratio = float(option("--decimate") or 0.0)
     if not out or (not model and not url):
         print(
             "KANCA_IMPORT usage: (--model <glb/gltf> | --url <http(s)>) --out <scene.blend>",
@@ -173,12 +195,21 @@ def main(argv: list[str]) -> int:
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     scene = build(model_path)
+    if ratio > 0.0:
+        # A fighter straight from a model site is far too heavy for the live
+        # path (MESH_REPLACE carries the whole mesh): the bake build keeps the
+        # full detail, the live build is collapsed here instead of by hand.
+        meshes = decimate(ratio)
+        print(
+            f"KANCA_IMPORT decimated meshes={meshes} ratio={ratio} triangles={triangle_count()}",
+            flush=True,
+        )
     # Re-importing overwrites the scene; a .blend1 backup next to it is noise.
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(out_path.resolve()))
     print(
         f"KANCA_IMPORT saved={out_path} objects={len(scene.objects)} "
-        f"markers={len(scene.timeline_markers)}",
+        f"markers={len(scene.timeline_markers)} triangles={triangle_count()}",
         flush=True,
     )
     return 0

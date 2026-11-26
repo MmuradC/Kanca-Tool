@@ -16,6 +16,10 @@ var _host: LineEdit
 var _port: SpinBox
 var _connect_button: Button
 var _lod_check: CheckBox
+var _lod_mode: OptionButton
+var _lod_tint_check: CheckBox
+var _lod_tint: bool = false
+var _lod_tint_materials: Array = []
 var _review_check: CheckBox
 var _status_label: Label
 var _detail_label: Label
@@ -74,8 +78,14 @@ func _ready() -> void:
 		# monitor's 16:9 framebuffer.
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	_connect_button.pressed.connect(_toggle_connection)
+	# Mirror the runtime instead of forcing it on: ``--kanca-lod-off`` must stay
+	# off, and only a user toggle should change it.
+	_lod_check.set_pressed_no_signal(runtime.is_lod_enabled())
 	_lod_check.toggled.connect(_on_lod_toggled)
-	_lod_check.button_pressed = true
+	_lod_mode.select(int(runtime.lod.force_level) + 1)
+	_lod_mode.disabled = not runtime.is_lod_enabled()
+	_lod_mode.item_selected.connect(_on_lod_mode_selected)
+	_lod_tint_check.toggled.connect(_set_lod_tint)
 	_review_check.toggled.connect(_set_review)
 
 
@@ -86,15 +96,17 @@ func _process(delta: float) -> void:
 		_review_camera.current = true
 	if runtime == null:
 		return
+	if _lod_tint:
+		_apply_lod_tint()
 	_elapsed += delta
 	_heartbeat += delta
 	if runtime.is_ready() and _heartbeat >= 2.0:
 		_heartbeat = 0.0
 		var s: Dictionary = runtime.stats()
-		print("KANCA_HEARTBEAT nodes=%d shots=%d playback=%.2f rtt_ms=%.2f sent=%d recv=%d lod=%d/%d enabled=%s meshes=%d clips=%d drift=%.3f cam=%s vh=%.0f" % [
+		print("KANCA_HEARTBEAT nodes=%d shots=%d playback=%.2f rtt_ms=%.2f sent=%d recv=%d lod=%d/%d/%d enabled=%s meshes=%d clips=%d drift=%.3f cam=%s vh=%.0f" % [
 			int(s["nodes"]), int(s["shots"]), float(s["playback"]),
 			float(s["rtt_ms"]), int(s["bytes_sent"]), int(s["bytes_received"]),
-			int(s["lod0"]), int(s["lod1"]), str(s["lod_enabled"]),
+			int(s["lod0"]), int(s["lod1"]), int(s["lod2"]), str(s["lod_enabled"]),
 			int(s["meshes"]), int(s["clips"]), float(s["clip_drift"]),
 			str(s["camera_current"]), float(s["viewport_h"]),
 		])
@@ -130,6 +142,7 @@ func _finish_smoke() -> void:
 	var nodes: int = runtime.registry.size() if runtime != null and runtime.registry != null else 0
 	var shots: int = runtime.director.shots.size() if runtime != null and runtime.director != null else 0
 	var lod1: int = int(runtime.stats().get("lod1", 0)) if runtime != null else 0
+	var lod2: int = int(runtime.stats().get("lod2", 0)) if runtime != null else 0
 	var clips: int = int(runtime.stats().get("clips", 0)) if runtime != null else 0
 	var drift: float = float(runtime.stats().get("clip_drift", 1.0)) if runtime != null else 1.0
 	var pending: int = int(runtime.stats().get("pending", 0)) if runtime != null else 0
@@ -138,14 +151,14 @@ func _finish_smoke() -> void:
 	var ok := (
 		_scene_ready_seen
 		and nodes > 0
-		and lod1 > 0
+		and lod1 + lod2 > 0
 		and clips > 0
 		and drift < 0.12
 		and _smoke_cuts >= 2
 		and pending == 0
 	)
-	print("KANCA_SMOKE %s nodes=%d shots=%d lod1=%d clips=%d drift=%.3f cuts=%d held=%d" % [
-		"ok" if ok else "fail", nodes, shots, lod1, clips, drift, _smoke_cuts, pending,
+	print("KANCA_SMOKE %s nodes=%d shots=%d lod1=%d lod2=%d clips=%d drift=%.3f cuts=%d held=%d" % [
+		"ok" if ok else "fail", nodes, shots, lod1, lod2, clips, drift, _smoke_cuts, pending,
 	])
 	get_tree().quit(0 if ok else 2)
 
@@ -296,16 +309,34 @@ func _build_hud() -> void:
 	_connect_button.text = "Connect"
 	controls.add_child(_connect_button)
 
+	var lod_row := HBoxContainer.new()
+	lod_row.add_theme_constant_override("separation", 8)
+	column.add_child(lod_row)
+
 	_lod_check = CheckBox.new()
-	_lod_check.text = "Mesh LOD"
-	column.add_child(_lod_check)
+	_lod_check.text = "Mesh LOD (L)"
+	_lod_check.tooltip_text = "Uzaklığa göre LOD0/1/2 geçişini aç/kapat"
+	lod_row.add_child(_lod_check)
+
+	_lod_mode = OptionButton.new()
+	_lod_mode.tooltip_text = "Seviyeyi sabitle (K ile sırayla değiştir)"
+	_lod_mode.add_item("Otomatik", 0)
+	_lod_mode.add_item("LOD0 sabit", 1)
+	_lod_mode.add_item("LOD1 sabit", 2)
+	_lod_mode.add_item("LOD2 sabit", 3)
+	lod_row.add_child(_lod_mode)
+
+	_lod_tint_check = CheckBox.new()
+	_lod_tint_check.text = "Renkli (V)"
+	_lod_tint_check.tooltip_text = "LOD1 sarı, LOD2 kırmızı boyanır"
+	lod_row.add_child(_lod_tint_check)
 
 	_review_check = CheckBox.new()
 	_review_check.text = "Serbest bakış (C)"
 	column.add_child(_review_check)
 
 	var hint := Label.new()
-	hint.text = "sol tık: döndür  ·  sağ/Shift+sol: kaydır  ·  tekerlek: yakınlaş  ·  F: sıfırla"
+	hint.text = "sol tık: döndür  ·  sağ/Shift+sol: kaydır  ·  tekerlek: yakınlaş  ·  F: sıfırla\nL: LOD aç/kapa  ·  K: seviye modu  ·  V: LOD renkleri"
 	hint.add_theme_font_size_override("font_size", 11)
 	hint.add_theme_color_override("font_color", Color(0.55, 0.59, 0.67))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -364,9 +395,9 @@ func _on_stats(stats: Dictionary) -> void:
 			float(stats.get("playback", 0.0)), float(stats.get("rtt_ms", 0.0)),
 			int(stats.get("fps", 0)),
 		],
-		"LOD0 %d  LOD1 %d  (%s)   sent %.1f KiB  recv %.1f KiB" % [
-			int(stats.get("lod0", 0)), int(stats.get("lod1", 0)),
-			"on" if bool(stats.get("lod_enabled", false)) else "off",
+		"LOD0 %d  LOD1 %d  LOD2 %d  (%s)   sent %.1f KiB  recv %.1f KiB" % [
+			int(stats.get("lod0", 0)), int(stats.get("lod1", 0)), int(stats.get("lod2", 0)),
+			_lod_state_text(stats),
 			float(stats.get("bytes_sent", 0)) / 1024.0,
 			float(stats.get("bytes_received", 0)) / 1024.0,
 		],
@@ -393,8 +424,24 @@ func _on_scene_ready(ready_generation: int) -> void:
 	print("KANCA_SMOKE scene_ready generation=%d nodes=%d shots=%d" % [ready_generation, nodes, shots])
 
 
-func _on_smoke_cut(_camera_id: int, _shot_name: String) -> void:
+func _on_smoke_cut(camera_id: int, shot_name: String) -> void:
 	_smoke_cuts += 1
+	# Cut timing error: how far the scene clock already is past the boundary
+	# the cut belongs to.  Reported per cut so the acceptance threshold (<= one
+	# frame) can be read off a normal run instead of a special harness.
+	if runtime == null or runtime.director == null:
+		return
+	var boundary := -1.0
+	for shot in runtime.director.shots:
+		if str(shot.get("name", "")) == shot_name:
+			boundary = float(shot.get("time_s", 0.0))
+	if boundary < 0.0:
+		return
+	var error_ms: float = (runtime.director.playback_time - boundary) * 1000.0
+	print("KANCA_CUT shot=%s camera=%d t=%.4f boundary=%.4f err_ms=%.2f fps=%d" % [
+		shot_name, camera_id, runtime.director.playback_time, boundary, error_ms,
+		Engine.get_frames_per_second(),
+	])
 
 
 func _on_runtime_log(message: String) -> void:
@@ -417,6 +464,46 @@ func _toggle_connection() -> void:
 func _on_lod_toggled(enabled: bool) -> void:
 	if runtime != null:
 		runtime.set_lod_enabled(enabled)
+	_lod_mode.disabled = not enabled
+
+
+## Mode menu index 0 = automatic, 1..3 = pin LOD0..LOD2.
+func _on_lod_mode_selected(index: int) -> void:
+	if runtime != null:
+		runtime.set_lod_force_level(index - 1)
+
+
+func _lod_state_text(stats: Dictionary) -> String:
+	if not bool(stats.get("lod_enabled", false)):
+		return "kapalı"
+	var forced := int(stats.get("lod_force", -1))
+	return "otomatik" if forced < 0 else "LOD%d sabit" % forced
+
+
+func _set_lod_tint(enabled: bool) -> void:
+	_lod_tint = enabled
+	_lod_tint_check.set_pressed_no_signal(enabled)
+	if _lod_tint_materials.is_empty():
+		for color in [Color(1.0, 0.78, 0.2, 0.45), Color(1.0, 0.25, 0.2, 0.5)]:
+			var material := StandardMaterial3D.new()
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			material.albedo_color = color
+			_lod_tint_materials.append(material)
+	if not enabled:
+		_apply_lod_tint(true)
+
+
+## Paints each synced mesh by the LOD level it is drawn with (LOD0 untouched).
+func _apply_lod_tint(clear: bool = false) -> void:
+	if runtime == null or runtime.registry == null or runtime.lod == null:
+		return
+	for node_id in runtime.registry.mesh_ids():
+		var node := runtime.registry.get_node3d(node_id) as MeshInstance3D
+		if node == null:
+			continue
+		var level: int = 0 if clear else runtime.lod.current_level(node_id)
+		node.material_overlay = null if level == 0 else _lod_tint_materials[level - 1]
 
 
 # ---------------------------------------------------------------------------
@@ -431,6 +518,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_review(not _review_enabled)
 			KEY_F:
 				_reset_review()
+			KEY_L:
+				_lod_check.button_pressed = not _lod_check.button_pressed
+			KEY_K:
+				if not _lod_mode.disabled:
+					var next := (_lod_mode.selected + 1) % _lod_mode.item_count
+					_lod_mode.select(next)
+					_on_lod_mode_selected(next)
+			KEY_V:
+				_set_lod_tint(not _lod_tint)
 		return
 	if not _review_enabled or _review_camera == null:
 		return

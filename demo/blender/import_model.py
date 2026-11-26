@@ -3,6 +3,14 @@
     blender -b --factory-startup -P demo/blender/import_model.py -- \
         --model path/to/model.glb --out path/to/scene.blend
 
+    # ...or fetch it first (any direct .glb/.gltf URL, no login):
+    blender -b --factory-startup -P demo/blender/import_model.py -- \
+        --url https://example.com/fighter.glb --out demo/blender/kanca_aircraft.blend
+
+``--url`` exists because model sites hand out a link, not a path; the download
+is verified before importing so an HTML error page is reported as such instead
+of failing later inside the glTF importer.
+
 Kanca Studio runs this from "Model içe aktar".  The result is the same shape as
 the procedural demo: the model, a sun, three cameras framed from the model's
 bounding box and a few timeline markers, so "Canlı önizlemeyi başlat" works at
@@ -13,7 +21,13 @@ from __future__ import annotations
 
 import math
 import sys
+import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
+
+#: Model downloads are capped so a wrong link cannot fill the disk.
+MAX_DOWNLOAD_MB = 300
 
 import bpy
 from mathutils import Vector
@@ -98,16 +112,60 @@ def build(model: Path) -> bpy.types.Scene:
     return scene
 
 
+def download(url: str) -> Path | None:
+    """Fetch a model to a temp file, verifying that it really is a glТF."""
+    target = Path(tempfile.mkstemp(prefix="kanca-model-", suffix=".glb")[1])
+    request = urllib.request.Request(url, headers={"User-Agent": "Kanca/0.1 (+model import)"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            length = response.headers.get("Content-Length")
+            if length and int(length) > MAX_DOWNLOAD_MB * 1024 * 1024:
+                print(f"KANCA_IMPORT url çok büyük: {int(length) / 1024 / 1024:.0f} MiB", flush=True)
+                return None
+            written = 0
+            with target.open("wb") as handle:
+                while chunk := response.read(1 << 20):
+                    written += len(chunk)
+                    if written > MAX_DOWNLOAD_MB * 1024 * 1024:
+                        print(f"KANCA_IMPORT indirme sınırı aşıldı ({MAX_DOWNLOAD_MB} MiB)", flush=True)
+                        return None
+                    handle.write(chunk)
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as exc:
+        print(f"KANCA_IMPORT indirilemedi: {exc}", flush=True)
+        return None
+
+    head = target.read_bytes()[:20]
+    if head[:4] == b"glTF":
+        print(f"KANCA_IMPORT downloaded={target} bytes={written} format=glb", flush=True)
+        return target
+    if head.lstrip()[:1] == b"{":
+        # .gltf JSON; keep the .gltf suffix so the importer picks the right path.
+        text = target.with_suffix(".gltf")
+        target.replace(text)
+        print(f"KANCA_IMPORT downloaded={text} bytes={written} format=gltf", flush=True)
+        return text
+    print(f"KANCA_IMPORT bu bir glTF değil (ilk baytlar {head[:8]!r}) — link HTML/zip olabilir", flush=True)
+    return None
+
+
 def main(argv: list[str]) -> int:
     args = argv[argv.index("--") + 1 :] if "--" in argv else []
 
     def option(name: str) -> str | None:
         return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
 
-    model, out = option("--model"), option("--out")
-    if not model or not out:
-        print("KANCA_IMPORT usage: --model <glb/gltf> --out <scene.blend>", flush=True)
+    model, url, out = option("--model"), option("--url"), option("--out")
+    if not out or (not model and not url):
+        print(
+            "KANCA_IMPORT usage: (--model <glb/gltf> | --url <http(s)>) --out <scene.blend>",
+            flush=True,
+        )
         return 2
+    if not model:
+        downloaded = download(url)
+        if downloaded is None:
+            return 2
+        model = str(downloaded)
     model_path, out_path = Path(model), Path(out)
     if not model_path.exists():
         print(f"KANCA_IMPORT model bulunamadı: {model_path}", flush=True)

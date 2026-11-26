@@ -438,9 +438,12 @@ func _on_smoke_cut(camera_id: int, shot_name: String) -> void:
 	if boundary < 0.0:
 		return
 	var error_ms: float = (runtime.director.playback_time - boundary) * 1000.0
-	print("KANCA_CUT shot=%s camera=%d t=%.4f boundary=%.4f err_ms=%.2f fps=%d" % [
+	# ``initial`` marks the opening shot: a client that connects mid-scene receives
+	# its shot list only after the full state, so that one lands late by design and
+	# must not be counted as a cut timing error.
+	print("KANCA_CUT shot=%s camera=%d t=%.4f boundary=%.4f err_ms=%.2f fps=%d initial=%s" % [
 		shot_name, camera_id, runtime.director.playback_time, boundary, error_ms,
-		Engine.get_frames_per_second(),
+		Engine.get_frames_per_second(), str(runtime.director.last_cut_was_initial),
 	])
 
 

@@ -24,6 +24,11 @@ var frame_end: int = 0
 var _base_time: float = 0.0
 var _sync_mono: float = 0.0
 var _active_index: int = -1
+##: True when the last applied shot was the scene's opening shot rather than a
+##: cut during playback.  A client that connects mid-scene applies its first
+##: shot late (the shot list arrives after the full state), which is a cold
+##: start, not a timing error of the cut logic.
+var last_cut_was_initial: bool = false
 var _active_camera_id: int = 0
 var _active_camera: Camera3D = null
 
@@ -39,6 +44,7 @@ func reset() -> void:
 	_active_index = -1
 	_active_camera_id = 0
 	_active_camera = null
+	last_cut_was_initial = false
 	frame_start = 0
 	frame_end = 0
 
@@ -125,6 +131,7 @@ func apply_cut(registry: KancaRegistry) -> void:
 	var index := shot_index_at(playback_time)
 	if index == _active_index:
 		return
+	last_cut_was_initial = _active_index == -1
 	_active_index = index
 	var shot: Dictionary = shots[index]
 	var camera := registry.get_node3d(int(shot.get("camera_id", 0))) as Camera3D

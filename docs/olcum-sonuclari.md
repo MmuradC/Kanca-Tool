@@ -13,7 +13,7 @@ yeniden üretim komutu var. Sayılar tek makinede, loopback üzerinde alınmış
 | LOD üçgen azalması | ≥ %20 | **−65 %** (6400 → 2240) | ✅ |
 | LOD bant genişliği azalması | ≥ %25 | **−64.9 %** (538 → 189 KiB) | ✅ |
 | Canlı ↔ bake kesme listesi | birebir | **0 uyuşmazlık**; poz hatası float32 gürültüsü | ✅ |
-| Kesme zamanlama hatası | ≤ 1 kare | ölçülmedi | ⏳ |
+| Kesme zamanlama hatası | ≤ 1 kare | sürekli oynatmada **0.6–7.2 ms**; döngü sarmasında 3.7–121 ms | ⚠️ |
 | Bake süresi | ≤ 15 s | **0.13 s** (demo sahnesi, 18 düğüm, 4 kesme) | ✅ |
 | 30 dk soak | istisna yok, RSS < +50 MB | **+34.3 MB**, 102 düğüm sabit, 1 yeniden bağlanma | ✅ |
 
@@ -114,6 +114,32 @@ RSS/düğüm/çerçeve eğrilerinin düzgünlüğüyle gerekçelendiriliyor.
 
 ```bash
 python3 bench/harness/run.py --exp e4 --minutes 30 --nodes 100 --mutation-hz 5
+```
+
+## Kesme zamanlaması (canlı yol)
+
+3 koşu × ~10 kesme, demo sahnesi (4 kesme, 4 s döngü), headless istemci. Her kesmede
+o anki sahne saatinin kesme sınırından ne kadar geçtiği ölçüldü:
+
+| Kesme | Ölçülen | Değerlendirme |
+|---|---|---|
+| Açılış shot'u (istemci sahneye sonradan bağlanır) | 268–277 ms | **kesme sayılmaz**: kesme listesi tam durumdan sonra gelir |
+| shot_2 / shot_3 / shot_4 (sürekli oynatma) | **0.57–7.22 ms** | ≤ 1 kare (60 fps'te 16.7 ms) ✅ |
+| shot_1 (döngü sarması) | 3.66 / 21.4 / 22.9 / 24.3 / 32.0 / **121.4** ms | 1 kareyi aşabiliyor ⚠️ |
+
+Mekanizma: sunucu sahne saatini döngüde 3.96 s'den 0.04 s'e sıçratıyor; istemci
+`TIME_SYNC`'i 10 Hz aldığı için sıçramayı bir sonraki senkronda görüp sert düzeltme
+yapıyor ve o kesme, senkron gecikmesi kadar geç kalıyor. Döngü başına bir kesme
+etkileniyor; sürekli oynatmadaki kesmeler etkilenmiyor.
+
+İki aday düzeltme (henüz uygulanmadı):
+1. İstemci, sahne uzunluğunun yarısından büyük sıçramayı "kesme" değil "seek" saysın
+   ve kesmeyi aynı karede uygulasın.
+2. Headless saat `--no-loop` ile tek tur oynasın; demo döngüye girmesin.
+
+```bash
+blender -b demo/blender/kanca_demo.blend -P demo/blender/start_live.py -- --port 7900 &
+godot --headless --path demo/godot_project -- --kanca-connect --kanca-quit-after 9 | grep KANCA_CUT
 ```
 
 ## Bu sayılar neyi söylemiyor

@@ -7,6 +7,7 @@ Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları t
 - [ ] **Demo cutscene:** 30 s, 120+ düğüm, 6 kamera kesmesi, 3 NLA şeridi; çalışan Godot penceresinde, sahne yeniden yüklenmeden oynar.
 - [ ] **Canlı düzenleme:** Blender'da transform, mesh vertex ve NLA key değişikliği Godot'ta görünür.
 - [x] **Kamera kesmeleri:** Canlı ve bake yollarında aynı shot listesi; kesme sınırları eşleşir.
+      Zamanlama ayrıntısı: `docs/olcum-sonuclari.md` — sürekli oynatma ≤ 1 kare, döngü sarması açık.
       Kanıt: E2 (`bench/harness/run.py --exp e2`) — kesme uyuşmazlığı 0, konum/ölçek hatası 0,
       dönüş 9.7×10⁻⁶°; ayrıca `tests/bake/` her kesme sınırında kamerayı doğruluyor.
 - [x] **Bake:** `.glb` + `cutscene.json` üretilir; Godot import sonrası sahne oynar.
@@ -22,7 +23,7 @@ Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları t
 | Ölçüt | Hedef | Ölçüm |
 |---|---|---|
 | Uçtan uca gecikme (p95) | ≤ 100 ms | Harness, 30 Hz birleştirme, loopback |
-| Kesme zamanlama hatası | ≤ 1 kare | 10/10 koşu, canlı ve bake |
+| Kesme zamanlama hatası | ≤ 1 kare | 10/10 koşu, canlı ve bake — ölçülen: sürekli oynatma 0.6–7.2 ms ✅, döngü sarması 3.7–121 ms ⚠️ |
 | Bant genişliği azalması | ≥ 3× (delta vs tam anlık görüntü) | 100 düğümlü sahne |
 | LOD üçgen azalması | ≥ %20 | M/L sahneleri |
 | LOD bant genişliği azalması | ≥ %25 | M/L sahneleri |
@@ -36,7 +37,8 @@ uçtan uca gecikme p50 4.1 ms / p95 19.3 ms (eşik ≤ 100 ms); tam durum 202 Ki
 delta 68 B/düzenleme (eşik ≥ 3×, model bazlı oran ~3.0×10³); canlı↔bake yakınsaması
 kesmede ve pozda float32 gürültüsü düzeyinde; LOD üçgen −65 %, bayt −64.9 %
 (eşikler %20 / %25); bake 0.13 s (eşik ≤ 15 s).
-Henüz ölçülmeyenler: kesme zamanlama hatası. Tanımlar ve sınırlar: `bench/README.md`.
+Kesme zamanlaması ilk kez ölçüldü (3 koşu): sürekli oynatmada ≤ 1 kare, döngü
+sarmasında 1 kareyi aşabiliyor — mekanizma ve iki aday düzeltme raporda. Tanımlar ve sınırlar: `bench/README.md`.
 
 ## 3. Kararlılık ve kalite
 

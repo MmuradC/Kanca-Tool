@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 class_name KancaLodManager
 ## Client-pulled mesh LOD with three levels.
@@ -132,7 +133,7 @@ func on_variant(node_id: int, node: MeshInstance3D, fields: Dictionary) -> void:
 	entry["pending"].erase(level)
 	if node != null:
 		entry["node"] = node
-	var vertices: Array = fields.get("vertices", [])
+	var vertices = fields.get("vertices", [])
 	if vertices.is_empty():
 		entry["unavailable"][level] = true
 		if int(entry["level"]) >= level:

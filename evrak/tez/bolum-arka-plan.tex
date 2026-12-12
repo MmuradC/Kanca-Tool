@@ -203,8 +203,9 @@ Sürekli LOD, aynı modelin farklı ayrıntı düzeylerini geçişli olarak
 birleştirir. Görüntüye bağlı LOD ise kameranın konumuna ve bakış yönüne göre
 seçim yapar.
 
-Kanca'nın yaklaşımı ayrık LOD'a yakındır: her mesh için tek bir indirgenmiş
-seviye üretilir ve eşik geçildiğinde tam seviyeye dönülür. Seçim ölçütü,
+Kanca'nın yaklaşımı ayrık LOD'a yakındır: her mesh için en fazla iki
+indirgenmiş seviye üretilir ve nesne yaklaştıkça daha ince seviyeye
+dönülür. Seçim ölçütü,
 nesnenin ekran-uzayındaki piksel yarıçapıdır; bu, mesafe ve görüş alanını
 tek bir sayıda birleştirir. Eşikte titremeyi önlemek için histerezis
 kullanılır: alt seviyeye geçiş eşiği ile tam seviyeye dönüş eşiği farklıdır.

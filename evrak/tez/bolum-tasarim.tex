@@ -337,21 +337,23 @@ hesaplar:
 
 Burada $r_{w}$ düğümün eksen-hizalı sınır kutusundan türetilen dünya-uzayı
 yarıçapı, $H_{vp}$ mantıksal viewport yüksekliği, $d$ kamera ile düğüm
-merkezi arasındaki uzaklıktır. Eşik 200\,px'tir. Titremeyi önlemek için histerezis
-uygulanır: alt seviyeye geçiş 170\,px'in altında, tam seviyeye dönüş
-230\,px'in üstünde gerçekleşir. İki eşik arasında seviye değişmez. Her
-geçişten sonra en az 150\,ms beklenir; bu, kamera bir sınırda gezerken istek
-fırtınasını engeller \cite{luebke2003}.
+merkezi arasındaki uzaklıktır. Tam mesh (LOD0) dışında iki indirgenmiş
+seviye vardır; LOD0--LOD1 sınırı 200\,px, LOD1--LOD2 sınırı 80\,px'tir.
+Titremeyi önlemek için her sınırda $\pm$\%15 histerezis uygulanır: daha kaba
+seviyeye geçiş sınırın 0,85 katının altında (170 ve 68\,px), daha ince seviyeye
+dönüş 1,15 katının üstünde (230 ve 92\,px) gerçekleşir. İki değer arasında
+seviye değişmez. Her geçişten sonra en az 150\,ms beklenir; bu, kamera bir
+sınırda gezerken istek fırtınasını engeller \cite{luebke2003}.
 
-Sunucu, her mesh için tek bir indirgenmiş seviye üretir (Decimate, oran
-0.35). Üretim düğüm başına önbelleğe alınır ve mesh değiştiğinde önbellek
-temizlenir. Çok
-düşük poligonlu mesh'lerde indirgeme anlamsızlaşabileceği için 256 üçgenin
-altında varyant üretilmez; istemciye boş bir \texttt{LOD\_VARIANT}
+Sunucu indirgenmiş seviyeleri Decimate ile üretir (LOD1 için oran 0,35, LOD2
+için 0,12). Üretim düğüm başına önbelleğe alınır ve mesh değiştiğinde önbellek
+temizlenir; istemci de yeni seviye istemeden önce 1\,s bekler. Çok düşük
+poligonlu mesh'lerde indirgeme anlamsızlaşabileceği için 256 üçgenin altında
+varyant üretilmez; istemciye boş bir \texttt{LOD\_VARIANT}
 (\texttt{vertex\_count = 0}) döner. İstemci bunu ``seviye yok'' olarak
-yorumlar, tam mesh'te kalır ve isteği kapatır. İstek 3\,s içinde
-yanıtlanmazsa istemci yine tam mesh'te kalır ve aynı seviyeyi yeniden
-istemez.
+yorumlar ve o seviyeyi bir daha istemez. İstek 3\,s içinde yanıtlanmazsa
+istemci elindeki daha ince seviyeyi gösterir; aynı seviye sonradan yeniden
+istenebilir.
 
 \section{Bake tasarımı}
 \label{sec:bake-tasarim}

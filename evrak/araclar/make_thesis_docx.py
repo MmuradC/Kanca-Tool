@@ -8,7 +8,7 @@ Two steps:
 1. A reference DOCX is derived from pandoc's stock template: A4, 2.5 cm
    margins, Times New Roman 12 pt, 1.5 line spacing, black headings,
    centered italic figure captions and a hanging-indent bibliography.
-2. ``main.tex`` (chapters 1-4 plus the bibliography) is converted with
+2. ``main.tex`` (chapters 1-5 plus the bibliography) is converted with
    ``--number-sections`` and pandoc's citeproc, using ``kaynakca.bib`` and
    the IEEE CSL file.  Pandoc numbers headings per chapter and resolves
    ``\\ref`` labels to ``3.1``-style numbers; figure and table captions,

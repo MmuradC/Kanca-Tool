@@ -27,7 +27,24 @@ Blender'da bir cutscene değiştiğinde Godot tarafında export → import → s
 
 Shading'in doğru görünmesi için mesh'ler Blender'ın **köşe (split) normalleri** ile gönderilir ve sarım yönü Godot'a çevrilir; düz gölgeli bir küp böylece yumuşak gradyan yerine keskin kenarlarla çizilir (bkz. `docs/protocol.md` §4.3).
 
-Cloth, dokulu/çok yuvalı materyaller, editör-içi canlı önizleme ve bileşen sistemi **gelecek çalışma**; shader baking, Geometry Nodes, Quadify, Unity uyumu ve kuantum fikirleri **kapsam dışı**. `godot_addon/.../cloth_bridge.gd` yalnızca arayüz taslağıdır.
+Cloth, dokulu/çok yuvalı materyaller, bileşen sistemi **gelecek çalışma**; shader baking, Geometry Nodes, Quadify, Unity uyumu ve kuantum fikirleri **kapsam dışı**. `godot_addon/.../cloth_bridge.gd` yalnızca arayüz taslağıdır.
+
+## F-16 kalkış sinematiği
+
+12 saniyelik, dört kameralı bir kalkış: pist, art yakıcı, burun kaldırma ve tırmanış. Uçak
+modeli repoda değildir; önce `demo/godot_project/assets/aircraft/SOURCE.md` ile
+`demo/blender/kanca_aircraft_live.blend` üretilmiş olmalıdır.
+
+```bash
+blender -b --factory-startup -P demo/blender/build_aircraft_cinematic.py
+blender -b demo/blender/kanca_f16_cinematic.blend -P demo/blender/bake_demo.py -- --out demo/godot_project/bake/cinematic
+```
+
+- **Canlı:** Studio'da sahne olarak `demo/blender/kanca_f16_cinematic.blend` seç, *Canlı
+  önizlemeyi başlat* (düzenleyerek çalışmak için *Blender'da düzenle*).
+- **Godot editöründe:** `demo/godot_project` projesini aç, `cinematic.tscn` sahnesini aç ve
+  **F6** ile oynat. Bu sahne bake çıktısını kullanır; Blender'daki değişikliği görmek için
+  yeniden bake et. Bake gerektirmeyen canlı görünüm için `live.tscn` sahnesini aç.
 
 ## Mimari
 
@@ -58,13 +75,13 @@ python3 app/kanca_studio.py        # doğrudan çalıştır
 
 | Düğme | Ne yapar |
 |---|---|
-| **Canlı önizlemeyi başlat** | `blender -b <sahne> -P demo/blender/start_live.py` ile sunucuyu başlatır, port dinlemeye başlayınca Godot'u `--kanca-connect` ile açar |
+| **Canlı önizlemeyi başlat** | `blender -b <sahne> -P demo/blender/start_live.py` ile sunucuyu başlatır, port dinlemeye başlayınca Godot editörünü `live.tscn` ile açar; sahne editörün 3D görünümünde ve alttaki **Kanca Canlı** panelinde canlı görünür (oyun penceresi açılmaz) |
 | **Godot önizlemesini aç** | Yalnızca Godot; çalışan bir sunucuya bağlanır |
-| **Godot editörü** | Projeyi Godot editöründe açar (`Ctrl+Shift+G`); **Proje klasörünü aç** yanındaki düğme klasörü dosya yöneticisinde açar |
+| **Godot editörü** | Godot editöründe canlı sahneyi (`live.tscn`) açar (`Ctrl+Shift+G`); **Proje klasörünü aç** yanındaki düğme klasörü dosya yöneticisinde açar |
 | **Blender'ı aç (düzenleme)** | Sahneyi normal Blender arayüzünde açar; `N` paneli → **Kanca** → *Start Live Sync* |
 | **Bake** | `demo/godot_project/bake/` altına GLB + `cutscene.json` üretir; Godot projesi içinde olduğu için import kendiliğinden tetiklenir |
-| **Demo sahnesini oluştur** | Prosedürel demo sahnesini seçili `.blend` yoluna yeniden üretir (temiz klonda `kanca_demo.blend` yoktur) |
-| **Hepsini durdur** | Başlattığı tüm süreçleri `SIGTERM`, gerekirse `SIGKILL` ile kapatır |
+| **Demo sahnesini oluştur** | Prosedürel demo sahnesini `demo/blender/kanca_demo.blend` yoluna yeniden üretir ve seçer; seçili dosyana dokunmaz (temiz klonda bu dosya yoktur) |
+| **Hepsini durdur** | Başlattığı süreçleri `SIGTERM`, gerekirse `SIGKILL` ile kapatır; Godot editörü ile düzenleme için açılan Blender bağımsız çalışır ve açık kalır |
 
 `blender -b` ile başlatılan sunucuda Blender'ın zaman çizelgesi kendi kendine ilerlemez (`bpy.context.screen` yoktur), bu yüzden `start_live.py` zaman otoritesini duvar saatine bırakır: kesmeler döner, klipler Godot'ta yerel oynar. Sanatçının kendi penceresinde ise zaman çizelgesi otoritedir — animasyonun akması için Blender'da oynatmayı başlat. `--no-play` eski (donuk) davranışı, `--no-loop` ise son karede durmayı seçer.
 

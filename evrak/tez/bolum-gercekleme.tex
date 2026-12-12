@@ -73,6 +73,7 @@ uygulanır?''), böylece birim testleri motor çalıştırmadan yazılabilir.
     Godot & \texttt{applier.gd} & Mesh, transform, ışık, kamera, materyal \\
     Godot & \texttt{director.gd} & Klip oynatma, kesme listesi, drift düzeltme \\
     Godot & \texttt{lod\_manager.gd} & Piksel yarıçapı, histerezis, istekler \\
+    Godot & \texttt{editor\_live.gd} & Editör içi canlı önizleme paneli \\
     Uygulama & \texttt{app/kanca\_studio.py} & Süreç yönetimi, tek pencere \\
     \bottomrule
   \end{tabularx}
@@ -187,10 +188,11 @@ etki değil, protokolün birinci sınıf verisidir.
 \label{sec:lod-uretimi}
 
 Sunucu, istemciden gelen \texttt{LOD\_REQUEST} üzerine Decimate modifier'ı
-ile tek bir alt seviye üretir. Oran 0.35 seçilmiştir; bu, üçgen sayısını
-yaklaşık üçte bire indirirken silueti korur. Üretim sonucu düğüm başına
-önbelleğe alınır; mesh değişip önbellek temizlenene kadar aynı seviye ikinci
-kez üretilmez.
+ile istenen alt seviyeyi üretir. İki seviye vardır: LOD1 için oran 0,35
+(üçgen sayısı yaklaşık üçte bire iner), uzaktaki nesneler için LOD2 oranı
+0,12'dir. Oranlar eklenti tercihlerinden değiştirilebilir. Üretim sonucu düğüm
+ve seviye başına önbelleğe alınır; mesh değişip önbellek temizlenene kadar
+aynı seviye ikinci kez üretilmez.
 
 Üretim her zaman anlamlı değildir. Çok düşük poligonlu bir mesh'te Decimate,
 tepe noktalarını birleştirerek sivri bir üçgene dönüşebilir. Bu nedenle
@@ -298,17 +300,29 @@ Bu iki modun eşiği, ölçüm düzeneğinde ayrıca raporlanır.
 
 LOD kararı istemcide verilir, çünkü ekran-uzayı büyüklüğü kamera ve viewport
 bilgisine bağlıdır; sunucu bu bilgiye sahip değildir. İstemci her düğüm için
-Bölüm~\ref{sec:lod-tasarim}'da tanımlanan piksel yarıçapını hesaplar. Eşik
-200\,px'tir. Titremeyi önlemek için histerezis
-uygulanır: alt seviyeye geçiş $200 \times 0.85 = 170$\,px'in altında, tam
-seviyeye dönüş $200 \times 1.15 = 230$\,px'in üstünde gerçekleşir. İki eşik
-arasında seviye değişmez. Her geçişten sonra en az 150\,ms beklenir; bu,
-kamera bir sınırda gezerken istek fırtınasını engeller.
+Bölüm~\ref{sec:lod-tasarim}'da tanımlanan piksel yarıçapını hesaplar. Seviye sınırları 200\,px (LOD0--LOD1)
+ve 80\,px'tir (LOD1--LOD2). Titremeyi önlemek için her sınırda histerezis
+uygulanır: daha kaba seviyeye geçiş sınırın 0,85 katının altında, daha ince
+seviyeye dönüş 1,15 katının üstünde gerçekleşir; ilk sınır için bu değerler
+170 ve 230\,px'tir. Her geçişten sonra en az 150\,ms beklenir. Kamera
+uzaklaşıp kesme yaptığında bir düğüm LOD0'dan doğrudan LOD2'ye geçebilir;
+yalnızca gereken seviye istenir.
 
 İstenen seviye önbellekte yoksa \texttt{LOD\_REQUEST} gönderilir ve 3\,s
-zaman aşımı başlar. Zaman aşımında istemci tam mesh'te kalır ve aynı seviyeyi
-yeniden istemez; böylece yanıt vermeyen bir sunucu, istemciyi istek
-döngüsüne sokmaz.
+zaman aşımı başlar. Yanıt gelene kadar eldeki daha ince seviye gösterilir.
+Zaman aşımında istek düşürülür; koşul sürüyorsa aynı seviye yeniden
+istenebilir. Boş yanıt ise kalıcıdır: o seviye bir daha istenmez.
+
+\subsection{Editör içi canlı önizleme}
+\label{sec:editor-onizleme}
+
+Canlı bağlantı, oyunu çalıştırmadan Godot editörünün içinde de kurulabilir.
+Kökünde \texttt{kanca\_live} işareti taşıyan bir sahne açıldığında eklenti,
+çalışma-zamanı istemcisini o kökün altında başlatır. Eşitlenen düğümler 3B
+görünüm alanında belirir; alt panel de etkin kesmenin kamerasının gördüğünü
+16:9 oranında gösterir. Eklenen düğümlerin sahibi atanmadığı için sahne
+kaydedildiğinde diske yazılmaz. Bu kipte LOD kapalıdır, çünkü editör
+kamerasına olan uzaklık çekim kameraları hakkında bilgi vermez.
 
 \subsection{İnceleme kamerası ve HUD}
 \label{sec:inceleme-kamerasi}
@@ -502,10 +516,10 @@ yumuşak gölgeli bir modelde köşelerin paylaşıldığı, LOD alt seviyesinin
 testi gerçek bir sunucu başlatır, Godot istemcisini bağlar ve ilk tam durumun
 uygulandığını doğrular.
 
-Duman testi (\texttt{tests/smoke.sh}) yedi grubu sırayla koşar ve tek bir
+Duman testi (\texttt{tests/smoke.sh}) dokuz grubu sırayla koşar ve tek bir
 özet satırı üretir. Bu betik, günlük geliştirme sırasında regresyonları
-yakalamanın birincil aracıdır; tezde raporlanan tüm ölçümler bu betiğin
-yeşil olduğu bir commit üzerinden alınacaktır.
+yakalamanın birincil aracıdır; değerlendirme bölümündeki ölçümler, dokuz
+grubun tamamının geçtiği kod durumuyla alınmıştır.
 
 \section{Karşılaşılan sorunlar ve çözümleri}
 \label{sec:sorunlar}

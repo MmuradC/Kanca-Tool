@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 class_name KancaRegistry
 ## Stable ``node_id`` -> ``Node3D`` map.

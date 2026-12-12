@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 class_name KancaApplier
 ## Turns decoded wire messages into Godot scene state.
@@ -54,7 +55,7 @@ static func apply_transform(node: Node3D, fields: Dictionary) -> void:
 
 
 static func mesh_from_fields(fields: Dictionary) -> ArrayMesh:
-	var vertices: Array = fields.get("vertices", [])
+	var vertices = fields.get("vertices", [])
 	var indices: PackedInt32Array = fields.get("indices", PackedInt32Array())
 	var normals = fields.get("normals", null)
 
@@ -121,14 +122,16 @@ static func apply_material(node: MeshInstance3D, fields: Dictionary) -> Standard
 		# would then recolour every mesh that never received one.
 		material = StandardMaterial3D.new()
 	var color: PackedFloat32Array = fields.get("base_color", PackedFloat32Array([1.0, 1.0, 1.0, 1.0]))
-	material.albedo_color = Color(color[0], color[1], color[2], color[3])
+	# Blender sends linear colours, Godot's colour properties are sRGB (the glTF
+	# importer converts the same way, so live and bake match).
+	material.albedo_color = Color(color[0], color[1], color[2], color[3]).linear_to_srgb()
 	material.metallic = clampf(float(fields.get("metallic", 0.0)), 0.0, 1.0)
 	material.roughness = clampf(float(fields.get("roughness", 0.5)), 0.0, 1.0)
 
 	var emission: PackedFloat32Array = fields.get("emission_color", PackedFloat32Array([0.0, 0.0, 0.0]))
 	var strength := maxf(float(fields.get("emission_strength", 0.0)), 0.0)
 	material.emission_enabled = strength > 0.0 and (emission[0] + emission[1] + emission[2]) > 0.0
-	material.emission = Color(emission[0], emission[1], emission[2])
+	material.emission = Color(emission[0], emission[1], emission[2]).linear_to_srgb()
 	material.emission_energy_multiplier = strength
 
 	material.transparency = (
@@ -173,7 +176,7 @@ static func apply_light(node: Node3D, fields: Dictionary) -> void:
 	var light_type := int(fields.get("light_type", KancaProtocol.LightType.POINT))
 	var energy := float(fields.get("energy", 1.0))
 	var color: PackedFloat32Array = fields["color"]
-	light.light_color = Color(color[0], color[1], color[2])
+	light.light_color = Color(color[0], color[1], color[2]).linear_to_srgb()
 	light.shadow_enabled = true
 
 	match light_type:

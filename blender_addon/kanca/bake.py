@@ -36,6 +36,10 @@ def export_glb(scene: bpy.types.Scene, filepath: Path) -> None:
         "export_apply": True,
         "export_cameras": True,
         "export_lights": True,
+        # Unitless intensities.  The default converts to physical units (a 3 W
+        # sun becomes about 2000 lux), which Godot reads as light energy and
+        # renders as a pure white frame.
+        "export_import_convert_lighting_mode": "COMPAT",
         "export_extras": True,
         "export_animations": True,
         # One animation for the whole cutscene: the scene timeline is the same

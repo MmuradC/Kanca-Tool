@@ -60,7 +60,7 @@ def build_decimated(
             return None
         try:
             vertices, normals, indices = api.mesh_payload(mesh)
-            if not vertices or not indices:
+            if not len(vertices) or not len(indices):
                 return None
             return vertices, normals, indices, api.mesh_hash(vertices, indices)
         finally:

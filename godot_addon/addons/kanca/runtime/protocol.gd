@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 class_name KancaProtocol
 ## Kanca wire protocol — GDScript codec (Godot side).
@@ -231,27 +232,25 @@ class Reader:
 		pos += 8
 		return value
 
+	# Bulk reinterpretation: a per-element loop costs ~90 ms on an 80k mesh.
 	func f32_array(count: int) -> PackedFloat32Array:
-		_need(count * 4)
-		var out := PackedFloat32Array()
-		if error:
-			return out
-		out.resize(count)
-		for i in count:
-			out[i] = data.decode_float(pos)
-			pos += 4
-		return out
+		return raw(count * 4).to_float32_array()
 
 	func u32_array(count: int) -> PackedInt32Array:
-		_need(count * 4)
-		var out := PackedInt32Array()
+		return raw(count * 4).to_int32_array()
+
+	func vec3_array(count: int) -> PackedVector3Array:
+		var bytes := raw(count * 12)
 		if error:
-			return out
-		out.resize(count)
-		for i in count:
-			out[i] = data.decode_u32(pos)
-			pos += 4
-		return out
+			return PackedVector3Array()
+		# The engine's own serialized form of a PackedVector3Array is a type tag,
+		# a count and the same little-endian float triples as the wire.
+		var head := PackedByteArray()
+		head.resize(8)
+		head.encode_u32(0, TYPE_PACKED_VECTOR3_ARRAY)
+		head.encode_u32(4, count)
+		head.append_array(bytes)
+		return bytes_to_var(head)
 
 	func str8() -> String:
 		var count := u8()
@@ -342,15 +341,6 @@ static func _has_normals(value) -> bool:
 	if value is PackedVector3Array:
 		return not value.is_empty()
 	return true
-
-
-static func _vec3_list(flat: PackedFloat32Array) -> Array:
-	var out: Array = []
-	var i := 0
-	while i + 2 < flat.size():
-		out.append(Vector3(flat[i], flat[i + 1], flat[i + 2]))
-		i += 3
-	return out
 
 
 static func _sample_list(flat: PackedFloat32Array) -> Array:
@@ -709,9 +699,9 @@ static func decode_mesh_replace(payload: PackedByteArray) -> Dictionary:
 	var flags := r.u8()
 	var vertex_count := r.u32()
 	var index_count := r.u32()
-	out["vertices"] = _vec3_list(r.f32_array(vertex_count * 3))
+	out["vertices"] = r.vec3_array(vertex_count)
 	if flags & 1:
-		out["normals"] = _vec3_list(r.f32_array(vertex_count * 3))
+		out["normals"] = r.vec3_array(vertex_count)
 	else:
 		out["normals"] = null
 	out["indices"] = r.u32_array(index_count)
@@ -834,9 +824,9 @@ static func decode_lod_variant(payload: PackedByteArray) -> Dictionary:
 	var flags := r.u8()
 	var vertex_count := r.u32()
 	var index_count := r.u32()
-	out["vertices"] = _vec3_list(r.f32_array(vertex_count * 3))
+	out["vertices"] = r.vec3_array(vertex_count)
 	if flags & 1:
-		out["normals"] = _vec3_list(r.f32_array(vertex_count * 3))
+		out["normals"] = r.vec3_array(vertex_count)
 	else:
 		out["normals"] = null
 	out["indices"] = r.u32_array(index_count)

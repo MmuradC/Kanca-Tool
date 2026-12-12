@@ -1,2 +1,2 @@
 nodes,snapshot_bytes,window_bytes,edits,naive_bytes,ratio,delta_bytes_per_edit,edit_hz,breakdown
-102,207663,6686,98,20350974,3043.82,68.2,9.8,TRANSFORM:3780 TIME_SYNC:2646 PONG:260
+102,207103,6336,98,20296094,3203.3,64.7,9.8,TRANSFORM:3430 TIME_SYNC:2646 PONG:260

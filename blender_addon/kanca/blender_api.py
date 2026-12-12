@@ -16,6 +16,7 @@ from array import array
 from typing import Any, Iterable, Sequence
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 from . import protocol as p
@@ -375,23 +376,29 @@ def godot_indices(mesh: bpy.types.Mesh) -> list[int]:
     return indices
 
 
-def _corner_normals(mesh: bpy.types.Mesh) -> list[Vector]:
-    """Blender's own per-corner (split) normals, in loop order."""
+def _corner_normals(mesh: bpy.types.Mesh) -> np.ndarray:
+    """Blender's own per-corner (split) normals, ``(loops, 3)`` in loop order."""
+    out = np.empty(len(mesh.loops) * 3, dtype=np.float32)
     corner = getattr(mesh, "corner_normals", None)
     if corner is not None and len(corner) == len(mesh.loops):
-        return [Vector(n.vector) for n in corner]
-    # Blender < 4.1: loop normals must be calculated explicitly.
-    mesh.calc_normals_split()
-    return [Vector(loop.normal) for loop in mesh.loops]
+        corner.foreach_get("vector", out)
+    else:
+        # Blender < 4.1: loop normals must be calculated explicitly.
+        mesh.calc_normals_split()
+        mesh.loops.foreach_get("normal", out)
+    return out.reshape(-1, 3)
+
+
+def _godot_axes(rows: np.ndarray) -> np.ndarray:
+    """:func:`to_godot_pos` for a whole ``(n, 3)`` array."""
+    out = rows[:, [0, 2, 1]]
+    out[:, 2] *= -1.0
+    return out
 
 
 def mesh_payload(
     mesh: bpy.types.Mesh,
-) -> tuple[
-    list[tuple[float, float, float]],
-    list[tuple[float, float, float]],
-    list[int],
-]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Triangles in Godot coordinates with Blender's shading intact.
 
     ``mesh.vertices[i].normal`` is the *averaged* vertex normal, so a flat-shaded
@@ -400,33 +407,47 @@ def mesh_payload(
     corner normals reproduces exactly what the viewport shows: flat faces stay
     flat, smooth faces stay smooth.  Corners that agree on position and normal
     are still shared, so smooth meshes cost no extra vertices.
+
+    Returns ``(n, 3)`` float32 positions and normals plus uint32 indices.  A
+    heavy mesh is rebuilt on every vertex edit, so this stays in NumPy.
     """
     mesh.calc_loop_triangles()
-    corners = _corner_normals(mesh)
-    vertices: list[tuple[float, float, float]] = []
-    normals: list[tuple[float, float, float]] = []
-    indices: list[int] = []
-    lookup: dict[tuple[int, int, int, int], int] = {}
+    loops = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
+    mesh.loop_triangles.foreach_get("loops", loops)
+    # Reversed loop order: Godot culls back faces clockwise.
+    loops = loops.reshape(-1, 3)[:, [0, 2, 1]].ravel()
+    if not loops.size:
+        empty = np.empty((0, 3), dtype=np.float32)
+        return empty, empty, np.empty(0, dtype=np.uint32)
 
-    for tri in mesh.loop_triangles:
-        # Reversed loop order: Godot culls back faces clockwise.
-        for loop_index in (tri.loops[0], tri.loops[2], tri.loops[1]):
-            vertex_index = int(mesh.loops[loop_index].vertex_index)
-            normal = corners[loop_index]
-            key = (
-                vertex_index,
-                int(round(normal.x * 100000)),
-                int(round(normal.y * 100000)),
-                int(round(normal.z * 100000)),
-            )
-            index = lookup.get(key)
-            if index is None:
-                index = len(vertices)
-                lookup[key] = index
-                vertices.append(to_godot_pos(mesh.vertices[vertex_index].co))
-                normals.append(to_godot_pos(normal))
-            indices.append(index)
-    return vertices, normals, indices
+    loop_vertex = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("vertex_index", loop_vertex)
+    positions = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", positions)
+    vertex = loop_vertex[loops].astype(np.int64)
+    normal = _corner_normals(mesh)[loops]
+
+    # One shared vertex per (vertex index, quantized normal), numbered in the
+    # order the triangles first use it.  Each normal component fits 18 bits.
+    quantized = np.rint(normal.astype(np.float64) * 100000).astype(np.int64) + (1 << 17)
+    high = (vertex << 18) | quantized[:, 0]
+    low = (quantized[:, 1] << 18) | quantized[:, 2]
+    order = np.lexsort((low, high))  # stable: ties keep triangle order
+    high, low = high[order], low[order]
+    starts = np.ones(order.size, dtype=bool)
+    starts[1:] = (high[1:] != high[:-1]) | (low[1:] != low[:-1])
+    first = order[starts]  # first corner using each group
+    rank = np.empty(first.size, dtype=np.uint32)
+    rank[np.argsort(first)] = np.arange(first.size, dtype=np.uint32)
+    indices = np.empty(order.size, dtype=np.uint32)
+    indices[order] = rank[np.cumsum(starts) - 1]
+
+    used = np.sort(first)
+    return (
+        _godot_axes(positions.reshape(-1, 3)[vertex[used]]),
+        _godot_axes(normal[used]),
+        indices,
+    )
 
 
 def mesh_data(
@@ -453,8 +474,8 @@ def mesh_hash(
     """32-bit content hash used for change detection and ``topology_hash``."""
     digest = hashlib.blake2b(digest_size=4)
     digest.update(struct.pack("<II", len(vertices), len(indices)))
-    digest.update(array("f", (c for v in vertices for c in v)).tobytes())
-    digest.update(array("I", indices).tobytes())
+    digest.update(np.asarray(vertices, dtype=np.float32).tobytes())
+    digest.update(np.asarray(indices, dtype=np.uint32).tobytes())
     return int.from_bytes(digest.digest(), "little")
 
 

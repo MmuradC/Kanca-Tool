@@ -218,15 +218,13 @@ class KancaRuntime:
     def _on_depsgraph(self, scene: bpy.types.Scene, depsgraph: bpy.types.Depsgraph) -> None:
         if self.building_lod or self._scanning:
             return
-        # ``Object.is_updated_geometry`` was removed in Blender 5.2.  The
-        # depsgraph update list names the IDs that changed; over-marking is
-        # harmless because the mesh hash still filters no-op samples.
+        # Entries are ``DepsgraphUpdate`` records naming *evaluated* IDs, so
+        # compare through ``.original``.  Geometry only: re-hashing a heavy mesh
+        # on every transform would stall the tick.
         updated: set[int] = set()
-        for entry in getattr(depsgraph, "updates", ()):
-            try:
-                updated.add(int(entry[0].as_pointer()))
-            except (AttributeError, TypeError, ValueError):
-                continue
+        for entry in depsgraph.updates:
+            if entry.is_updated_geometry:
+                updated.add(int(entry.id.original.as_pointer()))
         if not updated:
             return
         for node in self.nodes.values():

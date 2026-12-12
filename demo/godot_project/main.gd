@@ -12,6 +12,7 @@ extends Node3D
 const LOG_LINES := 5
 
 var runtime: Node
+var _environment: Environment
 var _host: LineEdit
 var _port: SpinBox
 var _connect_button: Button
@@ -170,6 +171,7 @@ func _finish_smoke() -> void:
 
 func _build_environment() -> void:
 	var environment := Environment.new()
+	_environment = environment
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color(0.16, 0.22, 0.36)
@@ -211,6 +213,14 @@ func _build_environment() -> void:
 	fill.rotation_degrees = Vector3(-28.0, 205.0, 0.0)
 	fill.shadow_enabled = false
 	add_child(fill)
+
+
+## The defaults frame a small night-time stage; the airfield cinematic spans
+## hundreds of metres, where that fog hides the jet.
+func _use_daylight() -> void:
+	_environment.fog_density = 0.0015
+	_environment.ambient_light_energy = 1.4
+	_environment.tonemap_exposure = 1.25
 
 
 func _build_scene() -> void:
@@ -417,6 +427,8 @@ func _on_state_changed(_state: int) -> void:
 
 func _on_scene_ready(ready_generation: int) -> void:
 	_scene_ready_seen = true
+	if str(runtime.stats().get("scene", "")) == "KancaF16":
+		_use_daylight()
 	if runtime.director != null and not runtime.director.cut_applied.is_connected(_on_smoke_cut):
 		runtime.director.cut_applied.connect(_on_smoke_cut)
 	var nodes: int = runtime.registry.size()

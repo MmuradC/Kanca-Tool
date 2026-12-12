@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 class_name KancaDirector
 ## Cutscene clock and camera-cut director.

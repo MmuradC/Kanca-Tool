@@ -175,10 +175,16 @@ class Writer:
         return self
 
     def f32_array(self, values: Sequence[float]) -> "Writer":
+        if hasattr(values, "astype"):  # NumPy, without requiring it here
+            self._parts.append(values.astype("<f4", copy=False).tobytes())
+            return self
         self._parts.append(struct.pack(f"<{len(values)}f", *[float(v) for v in values]))
         return self
 
     def u32_array(self, values: Sequence[int]) -> "Writer":
+        if hasattr(values, "astype"):
+            self._parts.append(values.astype("<u4", copy=False).tobytes())
+            return self
         self._parts.append(struct.pack(f"<{len(values)}I", *[int(v) & 0xFFFFFFFF for v in values]))
         return self
 
@@ -449,6 +455,13 @@ def decode_transform(payload: bytes) -> dict[str, Any]:
     return out
 
 
+def _flat(rows: Sequence[Sequence[float]]):
+    """``(n, 3)`` rows as one flat run; NumPy arrays stay arrays."""
+    if hasattr(rows, "ravel"):
+        return rows.ravel()
+    return [c for row in rows for c in row]
+
+
 def encode_mesh_replace(
     node_id: int,
     base_rev: int,
@@ -459,8 +472,8 @@ def encode_mesh_replace(
     indices: Sequence[int],
 ) -> bytes:
     has_normals = normals is not None
-    flat_pos = [c for v in vertices for c in v]
-    flat_nrm = [c for n in normals for c in n] if has_normals else []
+    flat_pos = _flat(vertices)
+    flat_nrm = _flat(normals) if has_normals else []
     w = (
         Writer()
         .u32(node_id)
@@ -743,8 +756,8 @@ def encode_lod_variant(
     normals: Sequence[Sequence[float]] | None,
     indices: Sequence[int],
 ) -> bytes:
-    flat_pos = [c for v in vertices for c in v]
-    flat_nrm = [c for n in normals for c in n] if normals is not None else []
+    flat_pos = _flat(vertices)
+    flat_nrm = _flat(normals) if normals is not None else []
     w = (
         Writer()
         .u32(node_id)

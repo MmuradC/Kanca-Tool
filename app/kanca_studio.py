@@ -397,6 +397,7 @@ class KancaStudio(QMainWindow):
         self._import_out: Path | None = None
         self._pending_godot = False
         self._wait_ticks = 0
+        self._detached: dict[str, int] = {}  # role -> pid of an app we leave open
         self._build_ui()
         self._load_settings()
         self._bind_shortcuts()
@@ -506,11 +507,11 @@ class KancaStudio(QMainWindow):
         top.setSpacing(10)
         self.start_button = button(
             "Canlı önizlemeyi başlat", "filled", "play",
-            "Sunucuyu başlatır, port açılınca Godot önizlemesini açar  (Ctrl+Enter)",
+            "Sunucuyu başlatır, port açılınca Godot editöründe canlı sahneyi açar  (Ctrl+Enter)",
         )
         self.start_button.setMinimumHeight(48)
         self.start_button.clicked.connect(self._start_session)
-        self.stop_button = button("Durdur", "danger", "stop", "Çalışan her şeyi durdur  (Ctrl+.)")
+        self.stop_button = button("Durdur", "danger", "stop", "Sunucuyu ve önizlemeyi durdur; Blender ve Godot editörü açık kalır  (Ctrl+.)")
         self.stop_button.setMinimumHeight(48)
         self.stop_button.clicked.connect(self._stop_all)
         top.addWidget(self.start_button, 1)
@@ -539,7 +540,7 @@ class KancaStudio(QMainWindow):
         self.open_bake_button.clicked.connect(self._open_bake_folder)
         self.editor_button = button(
             "Godot editörü", "tonal", "code",
-            "Godot projesini editörde açar (oyunu değil)  (Ctrl+Shift+G)",
+            "Godot editöründe canlı sahneyi açar  (Ctrl+Shift+G)",
         )
         self.editor_button.clicked.connect(self._open_godot_editor)
         self.project_button = button(
@@ -561,7 +562,8 @@ class KancaStudio(QMainWindow):
         prep_row = QHBoxLayout()
         prep_row.setSpacing(10)
         self.demo_button = button(
-            "Demo sahnesi", "outlined", "build", "Prosedürel demo sahnesini yeniden üretir"
+            "Demo sahnesi", "outlined", "build",
+            "Prosedürel demo sahnesini yeniden üretir ve seçer; başka dosyalara dokunmaz",
         )
         self.demo_button.clicked.connect(self._build_demo)
         self.import_button = button(
@@ -575,7 +577,7 @@ class KancaStudio(QMainWindow):
         session_card.body.addLayout(prep_row)
 
         hint = QLabel(
-            "Tek tık: sunucu → Godot. Blender'da düzenlemek için “Blender'da düzenle”, "
+            "Tek tık: sunucu → Godot editörü. Blender'da düzenlemek için “Blender'da düzenle”, "
             "N paneli → Kanca → Start Live Sync."
         )
         hint.setObjectName("hint")
@@ -670,8 +672,35 @@ class KancaStudio(QMainWindow):
         self.snackbar.show_message("Günlük panoya kopyalandı")
 
     def _running(self, role: str) -> bool:
+        pid = self._detached.get(role)
+        if pid:
+            try:
+                os.kill(pid, 0)
+                return True
+            except ProcessLookupError:
+                del self._detached[role]
         process = self.processes.get(role)
         return process is not None and process.state() != QProcess.ProcessState.NotRunning
+
+    def _spawn_detached(self, role: str, program: str, args: list[str]) -> bool:
+        """Start an app that holds the user's unsaved work.
+
+        It is not our child, so neither "Durdur" nor closing Studio takes it down.
+        Its output does not reach the log.
+        """
+        if self._running(role):
+            self.log(f"[{role}] zaten çalışıyor")
+            return False
+        if not self._check_paths(role, program):
+            return False
+        started, pid = QProcess.startDetached(program, args, str(ROOT))
+        if not started:
+            self._process_error(role, "FailedToStart")
+            return False
+        self._detached[role] = int(pid)
+        self.log(f"[{role}] $ {program} {' '.join(args)}")
+        self._update_controls()
+        return True
 
     def _spawn(self, role: str, program: str, args: list[str], on_done=None) -> bool:
         if self._running(role):
@@ -783,7 +812,7 @@ class KancaStudio(QMainWindow):
     # -- actions ----------------------------------------------------------
 
     def _start_session(self) -> None:
-        """Start the headless server, then the Godot preview once the port opens."""
+        """Start the headless server, then the Godot editor once the port opens."""
         if not self.start_button.isEnabled():
             return
         self._save_settings()
@@ -851,7 +880,7 @@ class KancaStudio(QMainWindow):
             self.log(f"[blender] uyarı: port {port} başka bir süreçte dinliyor; sunucu başlamayabilir")
 
         blender = self.settings.value("blender", "blender", str)
-        ok = self._spawn(
+        ok = self._spawn_detached(
             "blender",
             blender,
             [
@@ -917,7 +946,18 @@ class KancaStudio(QMainWindow):
         """Godot projesini editörde aç ("Godot önizlemesi" oyunu çalıştırır)."""
         self._save_settings()
         godot = self.settings.value("godot", "godot", str)
-        self._spawn("editor", godot, ["--editor", "--path", str(GODOT_PROJECT)])
+        if self._running("editor"):
+            return  # already open; its live panel reconnects by itself
+        self._spawn_detached(
+            "editor",
+            godot,
+            [
+                "--editor", "--path", str(GODOT_PROJECT), "res://live.tscn",
+                "--",
+                "--kanca-host", self.host_edit.text().strip() or "127.0.0.1",
+                "--kanca-port", str(self.port_spin.value()),
+            ],
+        )
 
     def _open_project_folder(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(GODOT_PROJECT)))
@@ -927,14 +967,20 @@ class KancaStudio(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(DEFAULT_BAKE)))
 
     def _build_demo(self) -> None:
-        """Regenerate the procedural demo scene (a fresh clone has none)."""
+        """Regenerate the procedural demo scene (a fresh clone has none).
+
+        Always writes to ``DEFAULT_SCENE``: the scene field may hold the user's
+        own file, which must never be overwritten.
+        """
         self._save_settings()
         blender = self.settings.value("blender", "blender", str)
-        scene = Path(self.scene_edit.text())
+        scene = DEFAULT_SCENE
         scene.parent.mkdir(parents=True, exist_ok=True)
 
         def done(code: int) -> None:
             if code == 0:
+                self.scene_edit.setText(str(scene))
+                self._save_settings()
                 self.snackbar.show_message("Demo sahnesi hazır — “Canlı önizlemeyi başlat”a basabilirsin")
             else:
                 self.snackbar.show_message(f"Demo sahnesi üretilemedi (kod {code})", error=True)
@@ -1026,15 +1072,15 @@ class KancaStudio(QMainWindow):
         )
 
         if self._pending_godot:
-            if server_up and not godot_up:
+            if server_up:
                 self._pending_godot = False
-                self._open_godot()
+                self._open_godot_editor()
             else:
                 self._wait_ticks += 1
                 if self._wait_ticks > 20:
                     self._pending_godot = False
-                    self.log("[godot] sunucu 20 s içinde açılmadı; yine de başlatılıyor")
-                    self._open_godot()
+                    self.log("[editor] sunucu 20 s içinde açılmadı; editör yine de açılıyor")
+                    self._open_godot_editor()
         self._update_controls()
 
     @staticmethod

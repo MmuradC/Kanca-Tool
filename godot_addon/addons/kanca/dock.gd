@@ -24,7 +24,7 @@ func _ready() -> void:
 	add_child(title)
 
 	var info := Label.new()
-	info.text = "Blender: View3D > Sidebar > Kanca > Start Live.\nGodot: run the project (F5); the runtime autoload connects."
+	info.text = "Blender: View3D > Sidebar > Kanca > Start Live.\nGodot: open res://live.tscn to sync inside the editor, or run the project (F5)."
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_theme_color_override("font_color", Color(0.7, 0.72, 0.78))
 	add_child(info)

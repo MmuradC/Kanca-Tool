@@ -1,3 +1,4 @@
+@tool
 extends Node
 ## Kanca live-sync client.
 ##
@@ -32,6 +33,10 @@ var host: String = DEFAULT_HOST
 var port: int = DEFAULT_PORT
 var auto_connect: bool = false
 var auto_reconnect: bool = true
+## Set by the editor plugin before the node enters the tree: sync into the
+## edited scene.  In the editor nothing else may connect (the autoload is
+## instantiated there too and must stay idle).
+var editor_container: bool = false
 
 var registry: KancaRegistry
 var director: KancaDirector
@@ -83,6 +88,9 @@ var _cli_lod_force: int = -1
 
 
 func _ready() -> void:
+	if Engine.is_editor_hint() and not editor_container:
+		set_process(false)
+		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_config()
 	_apply_cli_args()
@@ -103,6 +111,9 @@ func _ready() -> void:
 	if "--kanca-lod-off" in OS.get_cmdline_user_args():
 		lod.enabled = false
 	lod.force_level = _cli_lod_force
+	if editor_container:
+		# Distances to the editor camera say nothing about the shot cameras.
+		lod.enabled = false
 
 	if auto_connect:
 		_connect_deferred.call_deferred()
@@ -679,6 +690,8 @@ func _state_name() -> String:
 
 
 func _aspect() -> float:
+	if editor_container:
+		return 16.0 / 9.0
 	var size := get_viewport().get_visible_rect().size
 	return size.x / maxf(size.y, 1.0)
 

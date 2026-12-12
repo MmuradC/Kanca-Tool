@@ -1,0 +1,462 @@
+\chapter{Değerlendirme}
+\label{ch:degerlendirme}
+
+Bu bölüm, Bölüm~\ref{ch:gercekleme}'te anlatılan gerçeklemeyi
+Bölüm~\ref{sec:hipotez}'te ön-kayda alınan ölçütlere göre sınar. Önce ölçüm
+düzeneği ve istatistik yöntemi, sonra dört deney ve kararlılık testi
+verilir. Bölümün sonunda her ölçütün durumu tek tabloda toplanır ve
+geçerlilik tehditleri tartışılır. Tutmayan veya yalnızca kısmen sınanabilen
+ölçütler olduğu gibi raporlanmıştır.
+
+\section{Ölçüm düzeneği}
+\label{sec:duzenek}
+
+Bütün ölçümler 10 Aralık 2026 tarihinde tek bir makinede alınmıştır: Intel
+Core i9-13900H işlemci, 31\,GiB bellek, Linux 7.3.7, Blender 5.3.1 ve Godot
+4.7.2. Sunucu ile istemci aynı makinede, yerel döngü (loopback) arayüzü
+üzerinden konuşur. Bu seçim ağın etkisini dışarıda bırakır ve ölçülen
+sürelerin yazılıma ait kısmını görünür kılar; sonuçların ağ üzerinden
+çalışmaya genellenemeyeceği anlamına da gelir.
+
+Üç sahne kullanılmıştır (Tablo~\ref{tab:sahneler}).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Sahne & İçerik & Kullanıldığı yer \\
+    \midrule
+    Prosedürel & 100 ikosfer ve bir prob nesnesi (102 düğüm) &
+      E1, kararlılık \\
+    Demo & 18 düğüm, 4 kesme, 4 saniyelik döngü & E2, E4 \\
+    F-16 & 80 bin üçgenlik uçak, 4 kamera, 12 saniyelik kalkış & E4 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Ölçümlerde kullanılan sahneler.}
+  \label{tab:sahneler}
+\end{table}
+
+E3 deneyi, ayrıntı düzeyi yükseltilmiş 20 ikosferden oluşan ayrı bir
+prosedürel sahnede koşulmuştur.
+
+Zaman damgaları Linux'un \texttt{CLOCK\_MONOTONIC} saatinden alınır. Bu saat
+sistem genelinde ortak olduğu için sunucu ve istemci süreçlerinin damgaları
+saat eşitlemesi gerektirmeden karşılaştırılabilir. Gecikme dağılımları
+simetrik olmadığından ortalama yerine medyan, yüzdelikler ve çeyrekler arası
+açıklık (ÇAA) verilir. E4'te yollar arasındaki fark, tekrar numarasına göre
+eşleştirilen farkların medyanı için 10\,000 yeniden örneklemeli bootstrap
+\%95 güven aralığıyla raporlanır.
+
+Ölçüm betikleri depoda \texttt{bench/} klasöründedir ve ham veriler CSV
+olarak \texttt{bench/results/} altında saklanır. Betiklerin kendi deney
+numaraları bu bölümdeki numaralardan farklıdır; eşleşme
+Tablo~\ref{tab:betikler}'de verilmiştir.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Deney & Soru & Betik \\
+    \midrule
+    E1 & Gecikme ve bant genişliği (ARQ2) &
+      \texttt{harness} e1, e3 \\
+    E2 & Canlı/bake yakınsaması ve kesme zamanlaması (ARQ1) &
+      \texttt{harness} e2 \\
+    E3 & LOD kazancı (ARQ3) & \texttt{harness} e5 \\
+    E4 & Alternatif aktarım yollarıyla karşılaştırma (ARQ2) &
+      \texttt{compare} \\
+    --- & Uzun süreli kararlılık & \texttt{harness} e4 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Deneyler ve karşılık geldikleri ölçüm betikleri.}
+  \label{tab:betikler}
+\end{table}
+
+\section{E1: Gecikme ve bant genişliği}
+\label{sec:e1}
+
+\subsection{Gecikme}
+
+Sunucu, 102 düğümlü sahnede bir prob nesnesini 20\,Hz ile hareket ettirir ve
+her değişikliği damgalar. İstemci, değişen değeri ilk gördüğü anı kaydeder.
+Beş tekrar, her biri 10\,s sürmüştür. Ölçülen süre, düzenlemeden verinin
+istemciye ulaşmasına kadardır; Godot'un o değeri ekrana çizmesi dahil
+değildir.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r@{}}
+    \toprule
+    Ölçüm & ACK 50\,ms'de bir & ACK her karede \\
+    \midrule
+    Medyan (p50) & 4,5\,ms & 4,6\,ms \\
+    p95 & 19,0\,ms & 53,0\,ms \\
+    p99 & 52,6\,ms & 53,8\,ms \\
+    En büyük & 60,1\,ms & 60,2\,ms \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E1: düzenlemeden istemciye ulaşmaya kadar geçen süre
+    ($n = 970$).}
+  \label{tab:e1}
+\end{table}
+
+ACK toplaması açıkken p95 değeri 19,0\,ms'dir ve 100\,ms eşiğinin altındadır.
+Sürenin büyük bölümü sunucu tarafında geçer: değişikliği algılama ve kodlama
+tekrarların ortancasında 4,3\,ms, taşıma ise 0,2\,ms'dir. Ping gidiş-dönüş
+süresi 0,5\,ms'dir.
+
+ACK her karede gönderildiğinde p95 değeri 53,0\,ms'ye yükselmektedir. Bu
+değer bir düzenleme periyoduna (50\,ms) yakındır. Olası açıklama, artan ACK
+trafiğinin sunucunun okuma iş parçacığında zamanlama dalgalanması
+yaratmasıdır; bu açıklama ayrıca sınanmamıştır ve bir gözlem olarak
+bırakılmıştır.
+
+\subsection{Bant genişliği}
+
+İkinci ölçümde istemci bağlandığında gelen tam durum ile tek bir nesnenin
+10 saniye boyunca hareket ettiği penceredeki trafik karşılaştırılmıştır.
+Tam durum 202,2\,KiB'tır. Pencerede 98 düzenleme yapılmış ve toplam
+6,2\,KiB gönderilmiştir; düzenleme başına yaklaşık 65 bayt düşer. Bu
+baytların \%54'ü dönüşüm mesajları, \%42'si 10\,Hz'lik zaman eşitleme
+mesajları, kalanı yoklama yanıtlarıdır.
+
+Her düzenlemede tüm sahnenin yeniden gönderildiği varsayılırsa aynı pencere
+19\,820\,KiB tutar ve oran yaklaşık $3{,}2 \times 10^{3}$ olur. Bu taban
+bilinçli olarak en kötü durumdur; gerçek bir araç sahnenin tamamını her
+seferinde göndermeyebilir. Bu nedenle asıl anlamlı büyüklük düzenleme başına
+bayt miktarıdır. Ölçüt ($\geq 3\times$) büyük bir payla sağlanmaktadır.
+
+Bu sonuç yalnızca dönüşüm düzenlemeleri için geçerlidir. Geometri
+değiştiğinde ilgili mesh'in tamamı yeniden gönderilir
+(Bölüm~\ref{sec:e4}).
+
+\section{E2: Yakınsama ve kesme zamanlaması}
+\label{sec:e2}
+
+\subsection{Canlı ve bake yollarının yakınsaması}
+
+Demo sahnesinde canlı yolun ürettiği kesme listesi ve animasyon örnekleri,
+bake çıktısındaki glTF ile karşılaştırılmıştır. Karşılaştırma glTF anahtar
+zamanlarında yapılır, çünkü dışa aktarıcı gereksiz anahtarları atar;
+anahtarlar arasında karşılaştırma yapmak, hareketin aynılığını değil ara
+değerleme yöntemini ölçerdi.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r@{}}
+    \toprule
+    Ölçüm & Değer \\
+    \midrule
+    Kesme listesi uyuşmazlığı & 0 / 4 \\
+    Karşılaştırılan anahtar sayısı & 274 \\
+    En büyük konum hatası & 0 \\
+    En büyük ölçek hatası & 0 \\
+    En büyük dönüş hatası & $9{,}7 \times 10^{-6}$ derece \\
+    Bake süresi & 0,11\,s \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E2: canlı ve bake yollarının farkı.}
+  \label{tab:e2}
+\end{table}
+
+Dönüş hatası 32 bitlik kayan nokta saklamanın gürültüsü düzeyindedir. Poz
+farkı için konan ölçüt ve bake süresi sınırı (15\,s) sağlanmaktadır. Bu
+sonuç, iki yolun aynı anlık görüntü, klip ve kesme fonksiyonlarını
+paylaşmasının beklenen karşılığıdır.
+
+\subsection{Kesme zamanlaması}
+
+Canlı yolda istemci, her kamera değişiminde sahne saatinin kesme sınırını ne
+kadar geçtiğini kaydeder. Demo sahnesi üç kez, her seferinde yaklaşık 9
+saniye oynatılmıştır.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r r r@{}}
+    \toprule
+    Durum & $n$ & En küçük & Medyan & En büyük \\
+    \midrule
+    Sürekli oynatmada kesme & 21 & 1,1\,ms & 4,1\,ms & 6,9\,ms \\
+    Döngü başa sararken ilk kesme & 6 & 26,5\,ms & 60,6\,ms & 106,7\,ms \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E2: canlı yolda kesme zamanlama hatası.}
+  \label{tab:kesme}
+\end{table}
+
+60 kare/s hızında bir kare 16,7\,ms'dir. Sürekli oynatmadaki bütün kesmeler
+bir karenin altında kalmaktadır. Döngü başa sararken etkilenen ilk kesme
+ise ölçütü karşılamamaktadır. Nedeni, sunucu saatinin döngü sonunda başa
+sıçraması ve istemcinin bunu 10\,Hz'lik sonraki zaman mesajında öğrenip
+düzeltmesidir. İki olası çözüm vardır: istemcinin büyük bir sıçramayı sarma
+olarak tanıyıp kesmeyi aynı karede uygulaması veya döngü uzunluğunun
+istemciye bildirilmesi. İkisi de bu çalışmada gerçeklenmemiştir.
+
+İstemcinin bağlandığı andaki ilk kamera seçimi (730--780\,ms) bu tabloya
+alınmamıştır; istemci sahneye sonradan katıldığı için bu bir kesme değil,
+başlangıç durumudur.
+
+Ön-kayıtlı ölçüt 30 saniyelik ve altı kesmeli bir sahne için tanımlanmıştı.
+Yapılan ölçüm 4 saniyelik ve dört kesmeli demo sahnesindedir. Bake yolunda
+kesme listesinin birebir aynı olduğu doğrulanmış, oynatma sırasındaki
+zamanlaması ise ayrıca ölçülmemiştir. Bu nedenle ölçüt yalnızca kısmen
+sınanmıştır.
+
+\section{E3: LOD kazancı}
+\label{sec:e3}
+
+Gerçekleme iki indirgenmiş seviye destekler: LOD1 (indirgeme oranı 0,35) ve
+LOD2 (oran 0,12). İstemci, nesnenin ekrandaki piksel yarıçapını
+Bölüm~\ref{sec:lod-tasarim}'daki bağıntıyla hesaplar. Seviye sınırları 200 ve
+80 pikseldir; her sınırın çevresinde $\pm$\%15 histerezis ve geçişler
+arasında en az 150\,ms bekleme uygulanır.
+
+Ölçümde 20 mesh'in her biri için birinci indirgenmiş seviye istenmiş ve
+tam çözünürlüklü mesh mesajıyla karşılaştırılmıştır.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r r@{}}
+    \toprule
+    Ölçüm & LOD0 & LOD1 & Azalma \\
+    \midrule
+    Üçgen sayısı & 6400 & 2240 & \%65 \\
+    Aktarılan veri & 538,3\,kB & 188,8\,kB & \%64,9 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E3: birinci LOD seviyesinin kazancı (20 mesh).}
+  \label{tab:e3}
+\end{table}
+
+Üçgen (\%20) ve bant genişliği (\%25) ölçütleri sağlanmaktadır. Azalma oranı
+büyük ölçüde seçilen indirgeme oranının sonucudur; asıl doğrulanan,
+indirgemenin tel üzerindeki veriye neredeyse bire bir yansıdığıdır.
+
+Bu deneyin üç sınırı vardır. Birincisi, karşılaştırma varyantın kendisi
+ile tam mesh arasındadır; istemci önce tam mesh'i aldığı için varyant ek bir
+aktarımdır. Kazanç, sonraki güncellemelerde ve çizim yükünde ortaya çıkar,
+ilk bağlantıda toplam veriyi azaltmaz. İkincisi, kare süresi ölçülmemiştir;
+ölçütün ``kare süresinde bozulma olmaması'' bölümü sınanmamıştır. Üçüncüsü,
+LOD2 seviyesinin kazancı ve istemcideki geçiş sayısı ölçülmemiştir.
+Histerezis davranışı yalnızca otomatik testlerle doğrulanmıştır.
+
+\section{E4: Alternatif aktarım yollarıyla karşılaştırma}
+\label{sec:e4}
+
+Bu deney, aynı Blender düzenlemesinin Godot editöründeki bir düğüme
+yansımasına kadar geçen süreyi dört yol için ölçer:
+
+\begin{enumerate}
+  \item \textbf{Kanca canlı:} eklentinin canlı bağlantısı.
+  \item \textbf{glTF aktarımı:} sahnenin glTF olarak dışa aktarılıp Godot'ta
+        içe aktarılması.
+  \item \textbf{\texttt{.blend} aktarımı:} Godot'un Blender dosyasını doğrudan
+        içe aktarması.
+  \item \textbf{Kanca bake:} GLB ve kesme dosyasının üretilip içe
+        aktarılması.
+\end{enumerate}
+
+Blender ve ekransız (headless) çalışan Godot editörü her yol için önceden
+açıktır; bitiş noktası düğümün güncellenmesidir. İki düzenleme türü
+denenmiştir: bir nesnenin taşınması ve bir mesh'in tek köşesinin
+taşınması. Her durum 10 kez ölçülmüş, öncesindeki iki ısınma koşusu
+atılmıştır. Dosya tabanlı yollarda menü açma ve pencere değiştirme gibi
+elle yapılan adımlar sayılmamıştır; bu süreler gerçek kullanım için alt
+sınırdır.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r r r@{}}
+    \toprule
+    Yol & Demo taşıma & Demo köşe & F-16 taşıma & F-16 köşe \\
+    \midrule
+    Kanca canlı & 30 & 52 & 52 & 139 \\
+    glTF aktarımı & 92 & 95 & 442 & 437 \\
+    \texttt{.blend} aktarımı & 95 & 94 & 454 & 449 \\
+    Kanca bake & 115 & 114 & 451 & 455 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E4: düzenlemenin Godot'ta görünmesine kadar geçen medyan süre
+    (ms).}
+  \label{tab:e4}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r r r@{}}
+    \toprule
+    Karşılaştırma & Demo taşıma & Demo köşe & F-16 taşıma & F-16 köşe \\
+    \midrule
+    glTF $-$ canlı & {[37; 83]} & {[30; 65]} & {[372; 443]} & {[285; 306]} \\
+    \texttt{.blend} $-$ canlı & {[41; 115]} & {[34; 75]} & {[390; 445]} &
+      {[300; 326]} \\
+    Bake $-$ canlı & {[68; 107]} & {[40; 83]} & {[387; 441]} &
+      {[308; 326]} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E4: canlı yola göre medyan farkın \%95 bootstrap güven aralığı
+    (ms).}
+  \label{tab:e4-ga}
+\end{table}
+
+Canlı yol dört durumda da en hızlısıdır ve güven aralıklarının hiçbiri sıfırı
+içermemektedir. Küçük sahnede fark yaklaşık 2--4 kattır. Büyük sahnede nesne
+taşımada yaklaşık 9 kata çıkar, çünkü dosya tabanlı yollar tek bir nesne
+değişse de bütün sahneyi yeniden yazar ve içe aktarır. Köşe düzenlemesinde
+fark yaklaşık 3 kattır.
+
+Aktarılan veri de aynı ayrımı gösterir. F-16 sahnesinde bir nesne taşındığında
+canlı yol 130 bayttan az gönderirken glTF ve bake yolları 6,4\,MiB,
+\texttt{.blend} yolu 2,1\,MiB yazar. Kesme listesini yalnızca iki Kanca yolu
+taşımaktadır.
+
+Canlı yolda taşıma süreleri iki tepeli bir dağılım gösterir (yaklaşık 10 ve
+50\,ms); demo sahnesinde ÇAA 11--52\,ms'dir. Bunun nedeni incelenmemiştir.
+
+\subsection{Mesh yolunun iyileştirilmesi}
+\label{sec:mesh-iyilestirme}
+
+E4'ün ilk koşusunda canlı yol bir durumda en yavaş yol çıkmıştır: F-16
+sahnesinde köşe düzenlemesi 1210\,ms sürmüş, dosya tabanlı yollar ise
+446--471\,ms'de kalmıştır. Aşama aşama ölçüm, sürenin büyük bölümünün
+yaklaşık 240 bin köşenin Blender tarafında Python döngüsüyle tek tek
+toplanmasında geçtiğini göstermiştir (Tablo~\ref{tab:mesh-profil}).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r@{}}
+    \toprule
+    Aşama & Önce & Sonra \\
+    \midrule
+    Blender: köşeleri toplama & 645\,ms & 81\,ms \\
+    Blender: paketleme & 195\,ms & 7\,ms \\
+    Blender: içerik özeti & 55\,ms & 7\,ms \\
+    Godot: çözme & 87\,ms & 10\,ms \\
+    \bottomrule
+  \end{tabularx}
+  \caption{80 bin üçgenlik mesh'in işlenme süreleri.}
+  \label{tab:mesh-profil}
+\end{table}
+
+Blender tarafında döngüler NumPy dizi işlemleriyle, Godot tarafında eleman
+eleman çözme toplu bayt dönüşümüyle değiştirilmiştir. Tel biçimi
+korunmuştur: iki sahnedeki 21 mesh için üretilen mesajlar değişiklikten
+önce ve sonra bayt bayt aynıdır. Süre 139\,ms'ye inmiştir. Bu bulgu,
+protokol tasarımı doğru olsa bile gecikmenin serileştirme kodunun nasıl
+yazıldığına güçlü biçimde bağlı olduğunu göstermektedir.
+
+Bu deney sırasında ayrıca, yalnızca köşe konumu değişen düzenlemelerin
+sunucu tarafından hiç algılanmadığı bir hata bulunmuş ve düzeltilmiştir;
+tablodaki bütün mesh ölçümleri düzeltmeden sonra alınmıştır.
+
+Kalan maliyetin kaynağı, tek bir köşe değiştiğinde mesh'in tamamının
+(yaklaşık 6,4\,MiB) yeniden gönderilmesidir. Yerel döngüde bu kabul
+edilebilir olsa da gerçek bir ağda belirleyici olacaktır. Yalnızca değişen
+bölgeyi gönderen mesh deltaları bu yüzden gelecek çalışmanın öncelikli
+maddesidir.
+
+\section{Uzun süreli kararlılık}
+\label{sec:kararlilik}
+
+Sunucu 30 dakika boyunca 102 düğümlü sahnede 5\,Hz düzenlemeyle
+çalıştırılmış, sürenin ortasında istemci bir kez bağlantıyı kesip yeniden
+bağlanmıştır. Blender sürecinin bellek kullanımı (RSS) 5 saniyede bir
+örneklenmiştir.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r@{}}
+    \toprule
+    Ölçüm & Değer \\
+    \midrule
+    Süre & 1800\,s \\
+    Bellek (başlangıç $\rightarrow$ bitiş) & 403,6 $\rightarrow$ 400,2\,MB \\
+    Net bellek değişimi & $-3{,}4$\,MB \\
+    En yüksek değer (başlangıca göre) & 442,8\,MB (+39,2\,MB) \\
+    Düğüm sayısı & 102 (sabit) \\
+    Alınan mesaj sayısı & 16\,386 \\
+    Yeniden bağlanma & 1 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Kararlılık testi.}
+  \label{tab:soak}
+\end{table}
+
+Bellek koşu boyunca sürekli büyümemiş, en yüksek noktasında bile 50\,MB
+sınırının altında kalmıştır ve yeniden bağlanma sonrasında
+akış sürmüştür. Sunucu sürecinin çıktısı saklanmadığı için ``hata
+oluşmadı'' ifadesi günlük kaydıyla değil, bellek, düğüm ve mesaj
+eğrilerinin düzgünlüğüyle desteklenmektedir.
+
+\section{Ölçütlerin durumu}
+\label{sec:olcut-durumu}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Ölçüt & Bulgu & Durum \\
+    \midrule
+    Gecikme (p95 $\leq$ 100\,ms) & İstemciye ulaşma 19,0\,ms; ekrana çizim
+      ölçülmedi & Kısmen \\
+    Delta kazancı ($\geq 3\times$) & Düzenleme başına 65 bayt & Sağlandı \\
+    Kesme hatası ($\leq$ 1 kare) & Sürekli oynatmada sağlanıyor, döngü
+      sarmasında 107\,ms'ye kadar & Kısmen \\
+    LOD üçgen ($\geq$ \%20) & \%65 azalma & Sağlandı \\
+    LOD bant ($\geq$ \%25) & Varyant verisinde \%64,9 azalma & Sağlandı \\
+    Yakınsama ($\leq$ \%5) & Fark kayan nokta gürültüsü düzeyinde &
+      Sağlandı \\
+    Bake süresi ($\leq$ 15\,s) & 0,11\,s & Sağlandı \\
+    Kararlılık ($<$ 50\,MB) & En çok +39,2\,MB, net $-3{,}4$\,MB & Sağlandı \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Ön-kayıtlı ölçütlerin ölçüm sonrası durumu.}
+  \label{tab:durum}
+\end{table}
+
+\section{Geçerlilik tehditleri}
+\label{sec:tehditler}
+
+Tehditler Wohlin ve arkadaşlarının sınıflamasıyla ele alınmıştır
+\cite{wohlin2012}.
+
+\textbf{Yapı geçerliliği.} Tezin gecikme tanımı düzenlemeden karede
+görünmeye kadardır. E1 verinin istemciye ulaşmasını, E4 ise düğümün
+güncellenmesini ölçer; ikisi de çizim süresini içermez. Delta oranı en kötü
+durum tabanına göre hesaplanmıştır.
+
+\textbf{İç geçerlilik.} Ölçümler masaüstü ortamında alınmıştır; arka planda
+çalışan uygulamalar, özellikle kullanıcıya ait açık bir Godot editörü,
+süreleri etkilemiş olabilir. İşlemci frekansı sabitlenmemiştir. E4'te yollar
+sırayla ölçülmüş, sıra rastgeleleştirilmemiştir.
+
+\textbf{Dış geçerlilik.} Tek makine, tek işletim sistemi, tek istemci ve
+yerel döngü kullanılmıştır. Ağ gecikmesi, paket kaybı ve çok istemcili
+kullanım ölçülmemiştir. Üçüncü taraf köprü eklentileri karşılaştırmaya
+alınmamıştır. Sahneler az sayıdadır ve gerçek bir yapım sahnesinin doku,
+iskelet ve karmaşık materyal yükünü temsil etmez.
+
+\textbf{Sonuç geçerliliği.} E4'te her durum 10 tekrarla sınırlıdır; iki
+tepeli dağılım gösteren durumlarda medyan tek başına yanıltıcı olabilir.
+Kesme zamanlamasında döngü sarması yalnızca altı gözleme dayanmaktadır.
+
+\section{Bölüm özeti}
+
+Ölçümler, canlı yolun gecikme ve veri miktarı bakımından dosya tabanlı
+yollardan belirgin biçimde iyi olduğunu ve canlı ile bake çıktılarının aynı
+sahneyi ürettiğini göstermektedir. LOD, delta, bake süresi ve kararlılık
+ölçütleri sağlanmıştır. Gecikme ölçütü çizim süresi dışarıda bırakılarak,
+kesme ölçütü ise sürekli oynatma için sağlanmış; döngü sarmasındaki kesme
+hatası ve geometri düzenlemelerinde bütün mesh'in yeniden gönderilmesi açık
+kalan iki sınır olarak belirlenmiştir.

@@ -8,14 +8,14 @@ yeniden üretim komutu var. Sayılar tek makinede, loopback üzerinde alınmış
 
 | Kabul ölçütü | Eşik | Ölçülen | Durum |
 |---|---|---|---|
-| Uçtan uca gecikme (p95) | ≤ 100 ms | **19.3 ms** (p50 4.1 ms) | ✅ |
-| Bant genişliği azalması (delta vs tam) | ≥ 3× | **68 B/düzenleme**, tam durum 202 KiB (~3.0×10³×) | ✅ |
+| Uçtan uca gecikme (p95) | ≤ 100 ms | **19.0 ms** (p50 4.5 ms) | ✅ |
+| Bant genişliği azalması (delta vs tam) | ≥ 3× | **65 B/düzenleme**, tam durum 202 KiB (~3.2×10³×) | ✅ |
 | LOD üçgen azalması | ≥ %20 | **−65 %** (6400 → 2240) | ✅ |
 | LOD bant genişliği azalması | ≥ %25 | **−64.9 %** (538 → 189 KiB) | ✅ |
 | Canlı ↔ bake kesme listesi | birebir | **0 uyuşmazlık**; poz hatası float32 gürültüsü | ✅ |
-| Kesme zamanlama hatası | ≤ 1 kare | sürekli oynatmada **0.6–7.2 ms**; döngü sarmasında 3.7–121 ms | ⚠️ |
-| Bake süresi | ≤ 15 s | **0.13 s** (demo sahnesi, 18 düğüm, 4 kesme) | ✅ |
-| 30 dk soak | istisna yok, RSS < +50 MB | **+34.3 MB**, 102 düğüm sabit, 1 yeniden bağlanma | ✅ |
+| Kesme zamanlama hatası | ≤ 1 kare | sürekli oynatmada **1.1–6.9 ms**; döngü sarmasında 26–107 ms | ⚠️ |
+| Bake süresi | ≤ 15 s | **0.11 s** (demo sahnesi, 18 düğüm, 4 kesme) | ✅ |
+| 30 dk soak | istisna yok, RSS < +50 MB | net **−3.4 MB** (tepe +39.2 MB), 102 düğüm sabit, 1 yeniden bağlanma | ✅ |
 
 ## Gecikme (E1)
 
@@ -23,18 +23,18 @@ yeniden üretim komutu var. Sayılar tek makinede, loopback üzerinde alınmış
 
 | Ölçüm | Değer |
 |---|---|
-| p50 (uçtan uca) | 4.1 ms |
-| p95 | 19.3 ms |
-| p99 | 52.4 ms |
-| en büyük | 53.9 ms |
-| örnek sayısı | 969 |
-| PING/PONG RTT | 0.4 ms |
-| Sunucu payı (algılama + kodlama) | 3.9 ms (p50) |
+| p50 (uçtan uca) | 4.5 ms |
+| p95 | 19.0 ms |
+| p99 | 52.6 ms |
+| en büyük | 60.1 ms |
+| örnek sayısı | 970 |
+| PING/PONG RTT | 0.5 ms |
+| Sunucu payı (algılama + kodlama) | 4.3 ms (p50) |
 | Taşıma payı | 0.2 ms (p50) |
 
 Ayrıştırma önemli: gecikmenin **tamamı sunucu tarafında**; tel loopback'te
 0.2 ms. Kuyruk (p99 ≈ 53 ms) bir düzenleme periyoduna denk geliyor ve ACK her
-karede gönderildiğinde p95 de aynı yere oturuyor (52.7 ms) — yani 50 ms'lik ACK
+karede gönderildiğinde p95 de aynı yere oturuyor (53.0 ms) — yani 50 ms'lik ACK
 toplaması kuyruğu **küçültüyor**. Mekanizma doğrulanmadı; `bench/README.md`
 "açık sorular" bölümünde duruyor.
 
@@ -50,9 +50,9 @@ python3 bench/harness/run.py --exp e1 --reps 5 --nodes 100 --ack-interval 0 --la
 | Ölçüm | Değer |
 |---|---|
 | Tam durum (burst) | 202 KiB |
-| Pencere toplamı | 6.7 KiB |
-| Düzenleme başına | 68 B |
-| Pencere bütçesi | %62 `TRANSFORM`, %37 `TIME_SYNC` |
+| Pencere toplamı | 6.2 KiB |
+| Düzenleme başına | 65 B |
+| Pencere bütçesi | %54 `TRANSFORM`, %42 `TIME_SYNC` |
 
 Tek nesne hareket ederken bant genişliğinin neredeyse tamamı **10 Hz'lik sabit
 `TIME_SYNC` yükü**. Bu, protokolün delta tasarımının doğal sonucu: sahne
@@ -72,7 +72,7 @@ Demo sahnesi, 4 kesme, 3 animasyonlu düğüm, 274 glTF anahtarı:
 | Konum hatası | 0 |
 | Ölçek hatası | 0 |
 | Dönüş hatası (en büyük) | 9.7×10⁻⁶° |
-| Bake süresi | 0.126 s (eşik ≤ 15 s) |
+| Bake süresi | 0.108 s (eşik ≤ 15 s) |
 
 Karşılaştırma glTF anahtar zamanlarında yapılır: dışa aktarıcı anahtarların bir
 kısmını atıyor (96 → 55), anahtarlar arasında karşılaştırmak "aynı hareket mi"
@@ -104,9 +104,9 @@ python3 bench/harness/run.py --exp e5 --nodes 20 --detail 3 --seconds 6
 | Ölçüm | Değer |
 |---|---|
 | Süre | 1800 s |
-| RSS | 345.5 → 379.8 MB (**+34.3 MB**; eşik < +50 MB) |
+| RSS | 403.6 → 400.2 MB (net **−3.4 MB**; tepe 442.8 MB = +39.2 MB; eşik < +50 MB) |
 | Düğüm sayısı | 102 → 102 (sabit) |
-| Çerçeve | 16 589 (10 930 transform) |
+| Çerçeve | 16 386 (6 351 transform) |
 | Yeniden bağlanma | 1 (istemci tarafı tablolar temizlendi) |
 
 Not: süreç çıktısı saklanmadığı için "istisna yok" ifadesi **log ile** değil,
@@ -123,9 +123,11 @@ o anki sahne saatinin kesme sınırından ne kadar geçtiği ölçüldü:
 
 | Kesme | Ölçülen | Değerlendirme |
 |---|---|---|
-| Açılış shot'u (istemci sahneye sonradan bağlanır) | 268–277 ms | **kesme sayılmaz**: kesme listesi tam durumdan sonra gelir |
-| shot_2 / shot_3 / shot_4 (sürekli oynatma) | **0.57–7.22 ms** | ≤ 1 kare (60 fps'te 16.7 ms) ✅ |
-| shot_1 (döngü sarması) | 3.66 / 21.4 / 22.9 / 24.3 / 32.0 / **121.4** ms | 1 kareyi aşabiliyor ⚠️ |
+| Açılış shot'u (istemci sahneye sonradan bağlanır) | 730–780 ms | **kesme sayılmaz**: kesme listesi tam durumdan sonra gelir |
+| shot_2 / shot_3 / shot_4 (sürekli oynatma, n=21) | **1.1–6.9 ms** | ≤ 1 kare (60 fps'te 16.7 ms) ✅ |
+| shot_1 (döngü sarması, n=6) | 26–107 ms | 1 kareyi aşıyor ⚠️ |
+
+Ham log: `bench/results/kesme-zamanlama.log`.
 
 Mekanizma: sunucu sahne saatini döngüde 3.96 s'den 0.04 s'e sıçratıyor; istemci
 `TIME_SYNC`'i 10 Hz aldığı için sıçramayı bir sonraki senkronda görüp sert düzeltme
@@ -140,6 +142,70 @@ etkileniyor; sürekli oynatmadaki kesmeler etkilenmiyor.
 ```bash
 blender -b demo/blender/kanca_demo.blend -P demo/blender/start_live.py -- --port 7900 &
 godot --headless --path demo/godot_project -- --kanca-connect --kanca-quit-after 9 | grep KANCA_CUT
+```
+
+## Alternatiflerle karşılaştırma (E6)
+
+Aynı Blender düzenlemesinin Godot'taki bir düğümde görünmesine kadar geçen süre. Blender
+ve (headless) Godot editörü zaten açık; dört yol aynı bitiş noktasıyla ölçüldü. Yol ve
+düzenleme başına 10 tekrar (2 ısınma atıldı), medyan [IQR], milisaniye. 10 Aralık 2026,
+Blender 5.3.1, Godot 4.7.2.
+
+**Demo sahnesi** (18 düğüm)
+
+| Yol | Transform | Tek köşe (mesh) | Aktarılan / yazılan (transform) | Kesme listesi |
+|---|---|---|---|---|
+| Kanca canlı | **30** [11–52] | **52** [40–53] | < 130 B | var (4) |
+| Elle glTF dışa aktarım + import | 92 [80–102] | 95 [81–101] | 86 KiB | yok |
+| Godot'un `.blend` içe aktarımı | 95 [90–126] | 94 [88–105] | 149 KiB | yok |
+| Kanca bake | 115 [98–131] | 114 [94–122] | 86 KiB | var (4) |
+
+**F-16 sinematiği** (uçak 80 bin üçgen)
+
+| Yol | Transform | Tek köşe (uçak mesh'i) | Aktarılan / yazılan (transform) | Kesme listesi |
+|---|---|---|---|---|
+| Kanca canlı | **52** [13–55] | **139** [135–149] | < 130 B | var (4) |
+| Elle glTF dışa aktarım + import | 442 [426–483] | 437 [429–446] | 6,4 MiB | yok |
+| Godot'un `.blend` içe aktarımı | 454 [445–472] | 449 [446–460] | 2,1 MiB | yok |
+| Kanca bake | 451 [438–452] | 455 [446–474] | 6,4 MiB | var (4) |
+
+Okuma:
+
+- Canlı yol dört durumda da en hızlısı: küçük sahnede yaklaşık 2–3×, ağır sahnede
+  transform'da yaklaşık 8×, mesh'te yaklaşık 3×.
+- Canlı transform süresi iki tepeli (≈10 ms ve ≈50 ms), bu yüzden IQR geniş; nedeni
+  incelenmedi.
+- Mesh düzenlemesinde bütün mesh yeniden gönderilir (`MESH_REPLACE`, F-16'da 6,4 MiB).
+  Yerel döngü arayüzünde ölçüldü; gerçek bir ağda bu boyut belirleyici olur.
+- Kesme listesini yalnızca Kanca yolları taşıyor.
+
+**Mesh yolu optimizasyonu.** İlk ölçümde F-16 köşe düzenlemesi **1210 ms** sürüyordu
+(dosya yollarından yaklaşık 2,6× yavaş). Aşama aşama profil:
+
+| Aşama (80 bin üçgen) | Önce | Sonra |
+|---|---|---|
+| Blender: köşeleri toplama | ≈ 645 ms | 81 ms |
+| Blender: paketleme | ≈ 195 ms | 7 ms |
+| Blender: içerik özeti | ≈ 55 ms | 7 ms |
+| Godot: çözme | 87 ms | 10 ms |
+
+Blender tarafı NumPy'ye, Godot tarafı toplu bayt dönüşümüne geçirildi. Tel üzerindeki
+baytlar değişmedi (demo ve F-16'daki 21 mesh'te birebir aynı). Önceki ham veri
+`bench/results/e6-alternatives-mesh-oncesi.csv`'de.
+
+Sınırlar:
+
+- Elle yapılan adımlar (dışa aktarım menüsü, pencere değiştirme) **sayılmadı**: glTF ve
+  `.blend` süreleri gerçek kullanımın alt sınırıdır.
+- Bitiş noktası düğümün güncellenmesidir, ekrana çizilmesi değil.
+- Tek makine; ölçüm sırasında kullanıcıya ait bir Godot editörü de açıktı.
+- Üçüncü taraf köprü eklentileri ölçülmedi.
+- Mesh ölçümü, köşe düzenlemelerinin sunucu tarafından hiç algılanmaması hatası
+  düzeltildikten **sonra** alındı (`dirty.py`, depsgraph güncellemeleri).
+
+```bash
+python3 bench/compare/run.py
+python3 bench/compare/run.py --scene demo/blender/kanca_f16_cinematic.blend --name f16 --move Kule --mesh F16 --append
 ```
 
 ## Bu sayılar neyi söylemiyor

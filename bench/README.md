@@ -94,6 +94,11 @@ Kabul eşiği p95 ≤ 100 ms; ölçülen 19.3 ms. E3'teki pencere bütçesinin %
   gönderimi tetiklenmiyor (geometri değişmiyor). Mesh ağır senaryo ayrı bir
   deney olarak eklenmeli.
 
+**E6 — alternatiflerle karşılaştırma** (`compare/run.py`, ayrı betik). Aynı düzenleme
+dört yoldan Godot'a taşınır: Kanca canlı, glTF dışa aktarım, Godot'un `.blend` içe
+aktarımı, Kanca bake. Sonuçlar `docs/olcum-sonuclari.md`'de, ham veri
+`results/e6-alternatives.csv`'de.
+
 ## Dosyalar
 
 ```

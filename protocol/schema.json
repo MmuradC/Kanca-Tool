@@ -1,0 +1,254 @@
+{
+  "protocol": "kanca",
+  "version": "0.1.0",
+  "status": "draft",
+  "endianness": "little",
+  "frame": {
+    "length": { "type": "u32", "description": "opcode + seq + payload bytes" },
+    "opcode": { "type": "u16" },
+    "seq": { "type": "u32", "description": "monotonic per sender" },
+    "max_payload_bytes": 16777216
+  },
+  "opcodes": {
+    "HELLO": 1,
+    "HELLO_ACK": 2,
+    "WELCOME": 3,
+    "SCENE_RESET": 4,
+    "NODE_UPSERT": 10,
+    "NODE_REMOVE": 11,
+    "TRANSFORM": 12,
+    "MESH_REPLACE": 13,
+    "LIGHT": 14,
+    "CAMERA": 15,
+    "SHOTS": 16,
+    "CLIP": 17,
+    "TIME_SYNC": 18,
+    "PLAYSTATE": 19,
+    "LOD_REQUEST": 20,
+    "LOD_VARIANT": 21,
+    "MATERIAL": 22,
+    "ACK": 30,
+    "ERROR": 31,
+    "PING": 32,
+    "PONG": 33,
+    "BYE": 99
+  },
+  "messages": {
+    "HELLO": {
+      "direction": "client_to_server",
+      "fields": [
+        { "name": "magic", "type": "bytes4", "value": "KNC1" },
+        { "name": "proto_min", "type": "u16" },
+        { "name": "proto_max", "type": "u16" },
+        { "name": "uuid_len", "type": "u8" },
+        { "name": "client_uuid", "type": "utf8", "length_from": "uuid_len" },
+        { "name": "last_generation", "type": "u32" },
+        { "name": "caps", "type": "u16" }
+      ]
+    },
+    "HELLO_ACK": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "version", "type": "u16" },
+        { "name": "generation", "type": "u32" },
+        { "name": "fps", "type": "f32" },
+        { "name": "scene_len", "type": "u8" },
+        { "name": "scene_name", "type": "utf8", "length_from": "scene_len" },
+        { "name": "object_count", "type": "u32" }
+      ]
+    },
+    "WELCOME": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "generation", "type": "u32" },
+        { "name": "shot_count", "type": "u16" },
+        { "name": "clip_count", "type": "u16" }
+      ]
+    },
+    "SCENE_RESET": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "generation", "type": "u32" }
+      ]
+    },
+    "NODE_UPSERT": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "node_id", "type": "u32" },
+        { "name": "parent_id", "type": "u32" },
+        { "name": "node_type", "type": "u8", "enum": { "empty": 1, "mesh": 2, "camera": 3, "light": 4, "armature": 5 } },
+        { "name": "name_len", "type": "u8" },
+        { "name": "name", "type": "utf8", "length_from": "name_len" },
+        { "name": "revision", "type": "u32" }
+      ]
+    },
+    "NODE_REMOVE": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "node_id", "type": "u32" }
+      ]
+    },
+    "TRANSFORM": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "node_id", "type": "u32" },
+        { "name": "base_rev", "type": "u32" },
+        { "name": "new_rev", "type": "u32" },
+        { "name": "changed_mask", "type": "u8", "bits": ["position", "rotation", "scale"] },
+        { "name": "values", "type": "f32[]", "note": "3/4/3 floats per set bit" }
+      ]
+    },
+    "MESH_REPLACE": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "node_id", "type": "u32" },
+        { "name": "base_rev", "type": "u32" },
+        { "name": "new_rev", "type": "u32" },
+        { "name": "topology_hash", "type": "u32" },
+        { "name": "flags", "type": "u8", "bits": ["has_normals"] },
+        { "name": "vertex_count", "type": "u32" },
+        { "name": "index_count", "type": "u32" },
+        { "name": "positions", "type": "f32[]", "count_expression": "vertex_count * 3" },
+        { "name": "normals", "type": "f32[]", "optional": "flags.bit0", "count_expression": "vertex_count * 3" },
+        { "name": "indices", "type": "u32[]", "count_expression": "index_count" }
+      ]
+    },
+    "LIGHT": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "node_id", "type": "u32" },
+        { "name": "revision", "type": "u32" },
+        { "name": "light_type", "type": "u8" },
+        { "name": "energy", "type": "f32" },
+        { "name": "color", "type": "f32[3]" },
+        { "name": "spot_size", "type": "f32" },
+        { "name": "spot_blend", "type": "f32" },
+        { "name": "shadow_soft_size", "type": "f32" }
+      ]
+    },
+    "CAMERA": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "node_id", "type": "u32" },
+        { "name": "revision", "type": "u32" },
+        { "name": "lens", "type": "f32" },
+        { "name": "sensor_width", "type": "f32" },
+        { "name": "shift_x", "type": "f32" },
+        { "name": "shift_y", "type": "f32" },
+        { "name": "clip_start", "type": "f32" },
+        { "name": "clip_end", "type": "f32" },
+        { "name": "active", "type": "u8" }
+      ]
+    },
+    "MATERIAL": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "node_id", "type": "u32" },
+        { "name": "revision", "type": "u32" },
+        { "name": "base_color", "type": "f32[4]", "note": "linear RGBA from the Principled BSDF" },
+        { "name": "metallic", "type": "f32" },
+        { "name": "roughness", "type": "f32" },
+        { "name": "emission_color", "type": "f32[3]" },
+        { "name": "emission_strength", "type": "f32" }
+      ]
+    },
+    "SHOTS": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "count", "type": "u16" },
+        { "name": "shots", "type": "array", "item": { "frame": "u32", "time_s": "f64", "camera_id": "u32", "name_len": "u8", "name": "utf8" } }
+      ]
+    },
+    "CLIP": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "node_id", "type": "u32" },
+        { "name": "clip_name_len", "type": "u8" },
+        { "name": "clip_name", "type": "utf8", "length_from": "clip_name_len" },
+        { "name": "action_hash", "type": "u32" },
+        { "name": "fps", "type": "f32" },
+        { "name": "frame_start", "type": "i32" },
+        { "name": "frame_end", "type": "i32" },
+        { "name": "sample_count", "type": "u32" },
+        { "name": "samples", "type": "f32[]", "count_expression": "sample_count * 10", "note": "TRS per frame: pos3, quat4, scale3" }
+      ]
+    },
+    "TIME_SYNC": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "time_s", "type": "f64" },
+        { "name": "frame", "type": "i32" },
+        { "name": "speed", "type": "f32" },
+        { "name": "playing", "type": "u8" }
+      ]
+    },
+    "PLAYSTATE": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "playing", "type": "u8" },
+        { "name": "frame_start", "type": "i32" },
+        { "name": "frame_end", "type": "i32" }
+      ]
+    },
+    "LOD_REQUEST": {
+      "direction": "client_to_server",
+      "fields": [
+        { "name": "node_id", "type": "u32" },
+        { "name": "level", "type": "u8" }
+      ]
+    },
+    "LOD_VARIANT": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "node_id", "type": "u32" },
+        { "name": "level", "type": "u8" },
+        { "name": "base_rev", "type": "u32" },
+        { "name": "topology_hash", "type": "u32" },
+        { "name": "flags", "type": "u8", "bits": ["has_normals"] },
+        { "name": "vertex_count", "type": "u32" },
+        { "name": "index_count", "type": "u32" },
+        { "name": "positions", "type": "f32[]", "count_expression": "vertex_count * 3" },
+        { "name": "normals", "type": "f32[]", "optional": "flags.bit0", "count_expression": "vertex_count * 3" },
+        { "name": "indices", "type": "u32[]", "count_expression": "index_count" }
+      ]
+    },
+    "ACK": {
+      "direction": "client_to_server",
+      "fields": [
+        { "name": "acked_seq", "type": "u32" },
+        { "name": "count", "type": "u16" },
+        { "name": "entries", "type": "array", "item": {
+            "node_id": "u32",
+            "revision": "u32",
+            "kind": "u8",
+            "kind_enum": { "node": 0, "transform": 1, "mesh": 2, "light": 3, "camera": 4 }
+        } }
+      ]
+    },
+    "ERROR": {
+      "direction": "bidirectional",
+      "fields": [
+        { "name": "code", "type": "u16", "enum": { "PROTO_MAJOR": 1, "BAD_FRAME": 2, "UNKNOWN_NODE": 3, "INTERNAL": 4 } },
+        { "name": "msg_len", "type": "u16" },
+        { "name": "message", "type": "utf8", "length_from": "msg_len" }
+      ]
+    },
+    "PING": {
+      "direction": "client_to_server",
+      "fields": [
+        { "name": "client_us", "type": "u64" }
+      ]
+    },
+    "PONG": {
+      "direction": "server_to_client",
+      "fields": [
+        { "name": "client_us", "type": "u64" },
+        { "name": "server_us", "type": "u64" }
+      ]
+    },
+    "BYE": {
+      "direction": "bidirectional",
+      "fields": []
+    }
+  }
+}

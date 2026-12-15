@@ -1,0 +1,375 @@
+% ---------------------------------------------------------------------------
+% 4. Implementation
+%
+% This section has been written to be added to the thesis text with \input{chapters/04-gercekleme}.
+% Figures are generated from the PNGs under ../images/; each figure
+% can be reproduced with the scripts under archive/tools/.
+% ---------------------------------------------------------------------------
+
+\chapter{Implementation}
+\label{ch:gercekleme}
+
+This section explains how the hybrid architecture designed in the third chapter was transformed into a working system. The implementation consists of two plugins operating in separate processes and the wire protocol between them: a plugin on the Blender side that observes the scene, merges changes, and optionally produces LOD; and a runtime client on the Godot side that manages the connection, applies incoming data to the scene, and handles camera cuts. Throughout the text, module names are the same as the file names in the repository; thus, every claim can be traced in the source code during the defense.
+
+For implementation, Blender 5.2.2 LTS, Godot 4.7 (Forward+), and the Python 3.11 bundled with Blender were used. On the Godot side, it was written in GDScript; except for the protocol codec, no module is directly dependent on the engine API. On the Blender side, all \texttt{bpy} access is consolidated in a single module (\texttt{blender\_api.py}). This separation ensures that both applications are minimally affected by version upgrades: when the API changes, only the adapter module is updated.
+
+\section{Overview}
+\label{sec:gercekleme-genel}
+
+The architecture was defined in Section~\ref{sec:mimari-tasarim} (Figure~\ref{fig:mimari}); from the implementation perspective, the four layers correspond to the following modules:
+
+\begin{enumerate}
+  \item \textbf{Blender plugin:} marks nodes polluted by depsgraph and frame callbacks, merges them on a 30 Hz timer, serializes, and broadcasts over a two-thread TCP server.
+  \item \textbf{Wire protocol:} little-endian, length-prefixed binary frames; revision and ACK per node; control/bulk priority classes.
+  \item \textbf{Godot client:} manages \texttt{KancaRuntime} connection and statistics loaded as autoload; \texttt{KancaRegistry}, \texttt{KancaApplier}, and \texttt{KancaDirector} apply incoming data to the scene.
+  \item \textbf{Bake path:} the same scene model is exported to GLB and \texttt{cutscene.json} side file with headless Blender; Godot import cut
+        permanently establishes the list.
+\end{enumerate}
+
+Table~\ref{tab:moduller} the modules mentioned throughout the thesis and their responsibilities
+summaries. Module boundaries are deliberately kept narrow: each module is a single
+answers the question ("''what changed?'', ''how to serialize?'', ''where to go''
+is it applied?''), so unit tests can be written without starting the engine.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    Process & Module & Responsibility \\
+    \midrule
+    Blender & \texttt{dirty.py} & Dirty cluster, revision increase, merging \\
+    Blender & \texttt{snapshot.py} & Evaluated scene graph, node information \\
+    Blender & \texttt{server.py} & Socket, writer/reader thread, queues \\
+    Blender & \texttt{anim.py}, \texttt{shots.py} & Clip sampling, cut list \\
+    Blender & \texttt{lod.py} & Sub-level with Decimate, cache, empty response \\
+    Blender & \texttt{bake.py} & GLB + \texttt{cutscene.json} \\
+    Blender & \texttt{blender\_api.py} & Full \texttt{bpy} access (single adapter) \\
+    Common & \texttt{protocol.py} / \texttt{protocol.gd} & Framing and codec \
+    Godot & \texttt{kanca\_runtime.gd} & Connection, status, statistics, commands \
+    Godot & \texttt{registry.gd} & \texttt{kanca\_id} $\rightarrow$ \texttt{NodePath} \
+    Godot & \texttt{applier.gd} & Mesh, transform, light, camera, material \
+    Godot & \texttt{director.gd} & Clip playback, cut list, drift correction \
+    Godot & \texttt{lod\_manager.gd} & Pixel radius, hysteresis, requests \
+    Godot & \texttt{editor\_live.gd} & In-editor live preview panel \
+    Application & \texttt{app/kanca\_studio.py} & Process management, single window \
+    \bottomrule
+  \end{tabularx}
+  \caption{Implementation modules and responsibilities.}
+  \label{tab:moduller}
+\end{table}
+
+\section{Blender plugin}
+\label{sec:blender-eklentisi}
+
+\subsection{Thread model and \texttt{bpy} rule}
+\label{sec:thread-modeli}
+
+Blender's Python API is not thread-safe; \texttt{bpy} calls can only be made in the main thread. In contrast, socket writing should not block the main thread, because freezing the interface during a large mesh broadcast is unacceptable. Kanca solves this tension by breaking it down into three rules:
+
+\begin{enumerate}
+  \item \texttt{depsgraph\_update\_post} and \texttt{frame\_change\_post}
+        Callbacks \emph{only} marks a node as dirty;
+        It reads no data, nothing serializes anything.
+  \item A persistent \texttt{bpy.app.timers} timer operates at 30\,Hz;
+        assembles the dirty cluster, takes snapshots, serializes it, and
+        Drops frames into the printer queue. All \texttt{bpy} access to this
+        is within the function.
+  \item \texttt{WriterThread} writes only to the socket; \texttt{ReaderThread}
+        reads only and incoming control messages (ACK, PING, LOD request)
+        places it in a locked queue. The main thread sets this queue to the next timer
+        It is consumed in the round.
+\end{enumerate}
+
+This distinction allows socket I/O to be executed concurrently without violating the ``\texttt{bpy} only main thread'' rule. The timer is selected as 30 Hz: a 60 Hz merge window causes the same node to be sent multiple times in a typical editing motion; 15 Hz produces a perceptible delay. 30 Hz is the upper limit of the interval considered ``instant'' for human interaction and is compatible with the thesis' pre-recorded p95 target (100 ms).
+
+\subsection{Dirty set and merging}
+\label{sec:kirli-kume}
+
+Each node carries a separate dirty flag according to its type: transform, geometry, light, camera, and material. Keeping the flags separate ensures that only the changed aspect of the same node is sent; when a light's brightness changes, the mesh is not re-serialized.
+
+Change detection has been divided into two cost classes. The 16-float world matrix is compared for the transform; this has a fixed cost regardless of the scene size. For geometry, it is checked which component of the depsgraph was updated, and a \texttt{blake2b} summary is taken per object at intervals of at least 100 ms. The summary is calculated based on vertex positions and topology; thus, updates that do not affect geometry, such as selection or visibility changes, do not produce a bake.
+
+Merge keys the dirty set based on node and type pairs. Only the latest revision for the same key is retained; intermediate revisions are never serialized. This prevents dozens of intermediate poses from going online per second during dragging. The merge result is stamped with an increasing \texttt{u32} revision number per node. The revision is the version of the node's \emph{content}, not the message. Thus, resending the same revision is idempotent.
+
+\subsection{Scene snapshot and mesh serialization}
+\label{sec:mesh-serilestirme}
+
+Snapshot, \emph{evaluated} depsgraph instead of the original scene
+is taken over it. This is the ability of modifiers (Subdivision Surface, Decimate, Array)
+and enables the transfer of the results of constraints; the artist in the viewport
+what he sees is the same as what Godot receives. The evaluated mesh is triangulated and
+Corner norms are read.
+
+Two details in mesh serialization directly affect the visual result. The first
+\emph{corner (split) normals}: Blender, the same position on sharp edges
+stores shared corners with different norms. Welding by location is
+It centers the normals and creates a flat shadow cube drawn with a soft gradient.
+Therefore, the corners \texttt{(vertex\_index, normal)} according to the pair
+welds and the normal roll with $10^{-5}$ sensitivity. The second is winding
+The direction is: the Blender triangles are counterclockwise, and Godot is clockwise.
+waits. If the index triples are transferred without inverting them, the surfaces are internally
+appears. These two rules are detailed in Section~\ref{sec:sorunlar}
+has been discussed.
+
+The sent mesh payload consists of arrays for position, normal, and indices; positions and normals are \texttt{float32}, indices are \texttt{u32}. After the source process, the number of vertices may differ from the original vertex count; for this reason, both \texttt{vertex\_count} and \texttt{index\_count} are explicitly carried in the payload. The recipient side directly binds the arrays to \texttt{ArrayMesh}; no additional transformation is performed.
+
+\subsection{Animation clips and cut list}
+\label{sec:klipler-kesmeler}
+
+Sending the animation over the network on every frame directly ties both bandwidth and latency to animation quality. Instead, Kanca samples the f-curves once at the scene's FPS and sends them with the \texttt{CLIP} message. The clip consists of timestamps and values for each channel; its content is stamped with a summary (\texttt{blake2b}). The same summary is not sent again. Godot plays the clip locally within a \texttt{AnimationPlayer}; Blender is only the time authority. This way, network latency does not disrupt the smoothness of the animation, it only appears as a synchronization error.
+
+Camera cuts are derived from markers on the Blender timeline.
+If the \texttt{camera} field of a marker is filled, it means there is a cut at that frame. The \texttt{SHOTS} message carries the frame number, time in seconds, camera ID, and name for each cut. On the Godot side, the cut list is sorted by time and scanned via binary search; \texttt{Camera3D.current} is assigned at the cut boundary. The fact that the cut list is a separate message is also the foundation of the thesis's positioning: cut timing is first-class data of the protocol, not a derived side effect.
+
+\subsection{LOD generation}
+\label{sec:lod-uretimi}
+
+The server generates the desired lower level on \texttt{LOD\_REQUEST} from the client using the Decimate modifier. There are two levels: the ratio for LOD1 is 0.35 (the number of triangles drops to about one-third), and the ratio for LOD2 for distant objects is 0.12. The ratios can be changed from the plugin preferences. The production result is cached per node and per level; the same level is not generated a second time until the mesh changes and the cache is cleared.
+
+Production is not always meaningful. In a very low-polygon mesh, Decimate,
+can merge vertices into a pointed triangle. Therefore,
+$256$ meshs below the triangle do not generate a lower level and the client
+\emph{empty} returns a \texttt{LOD\_VARIANT}: \texttt{vertex\_count = 0},
+\texttt{index\_count = 0}. This means 'that level does not exist for this node';
+The client closes the request, remains in full mesh, and does not request the same level again.
+Sending a blank response causes the client to time out 3\,s and the same request
+prevents recurrence. This decision is a case within Chapter~\ref{sec:sorunlar}
+has been addressed as such.
+
+\subsection{Bake}
+\label{sec:bake}
+
+Bake is not an alternative to the live path, it is a permanent output. \texttt{blender -b}
+is run in the background; the scene is loaded, snapshot functions
+work in the same way as the live path, and two files are generated:
+
+\begin{itemize}
+  \item \texttt{scene.glb}: glTF 2.0 binary format. NLA strips, cameras,
+        lights, and materials are included; modifiers are applied with \texttt{export\_apply}, axis transformation is done with \texttt{export\_yup}.
+  \item \texttt{cutscene.json}: cut list, clip manifest, node identifiers, and producer version information.
+\end{itemize}
+
+Keywords of the glTF exporter in Blender 5.x from version to version
+Since it can change, \texttt{get\_rna\_type().properties} before the call
+valid keys are filtered through; an unexpected \texttt{TypeError}
+in this case, it is retried only with required fields. This is bake's API
+prevents it from being completely broken in the change. Embedding the side file inside glTF
+is deliberately kept separate from its place: the file can be read by humans,
+It can be plowed and verified independently of the engine.
+
+\section{Godot client}
+\label{sec:godot-istemcisi}
+
+\subsection{Runtime loop}
+\label{sec:runtime}
+
+\texttt{KancaRuntime} is an autoload; it starts automatically when the game scene is loaded and connects if the \texttt{--kanca-connect} command line option is provided. It empties frames coming from the socket at each frame, updates the connection status and statistics. There is no I/O blocking; the socket is read in non-blocking mode and partial frames are accumulated. This ensures the correct assembly of TCP segments arriving in the middle of a frame.
+
+When the connection is lost, the client reconnects with exponential backoff starting from 250 ms (approximately $\pm\%20$ jitter); the upper limit is 4 s. In the \texttt{HELLO} message, it reports the last \texttt{generation} value it saw. If the server is the same session, it sends only the difference; if not, it sends \texttt{SCENE\_RESET} and the full state.
+
+\subsection{Registry: stable identity}
+\label{sec:registry}
+
+Nodes in the Godot scene have references held by the game code. It is unacceptable for live synchronization to invalidate these references. \texttt{KancaRegistry} maps the stable \texttt{kanca\_id} value coming from Blender to a \texttt{NodePath} and updates the node in place instead of recreating it. When a node is deleted, only that node is freed; in a mesh change, \texttt{MeshInstance3D.mesh} is assigned, the node itself is preserved. This design is the way the "update without reloading the scene" condition is realized.
+
+\subsection{Applier: applying data to the scene}
+\label{sec:applier}
+
+\texttt{KancaApplier} is a single application point according to the message type:
+
+\begin{itemize}
+  \item \textbf{Transform:} local position, rotation, and scale; the world matrix is not written directly, preserving the parent hierarchy.
+  \item \textbf{Mesh:} created from arrays of position, normal, and indices; surface is attached to 0. The old mesh is released.
+  \item \textbf{Light:} type, color, energy, range, and shadow flag.
+  \item \textbf{Camera:} FOV, near/far plane, and activity.
+  \item \textbf{Material:} flat values of Principled BSDF are mapped accordingly.
+\end{itemize}
+
+The application is idempotent: if the same revision arrives twice, the scene does not change. This feature is the condition that makes ACK-based retransmission safe.
+
+\subsection{Director: clips and cuts}
+\label{sec:director}
+
+\texttt{KancaDirector} creates a \texttt{AnimationPlayer} for each incoming clip and adds the clip as a named animation. The cut list is kept in a time-ordered array; the current time is calculated at each frame, and if the cut boundary is passed, the relevant camera is activated.
+
+Time synchronization is two-staged. The \texttt{TIME\_SYNC} message coming from the server at 10 Hz carries the target time. If the difference between the client and the server is below 40 ms, the base time is smoothly corrected by shifting it by 20\% of the error; if it is above, the animation is abruptly positioned at the target (\texttt{seek}). The hard threshold, although producing a visible jump, prevents long-term drift; soft correction closes small deviations unnoticed. The threshold of these two modes is additionally reported in the measurement setup.
+
+\subsection{LOD manager}
+\label{sec:lod-manager}
+
+The LOD decision is made on the client because the screen-space size depends on the camera and viewport information; the server does not have this information. The client calculates the pixel radius defined in Section~\ref{sec:lod-tasarim} for each node. The level thresholds are 200 px (LOD0--LOD1) and 80 px (LOD1--LOD2). Hysteresis is applied at each threshold to prevent flickering: the switch to a coarser level occurs below 0.85 of the threshold, and the return to a finer level occurs above 1.15 of the threshold; for the first threshold, these values are 170 and 230 px. After each transition, a wait of at least 150 ms is enforced. When the camera moves away and performs clipping, a node can transition directly from LOD0 to LOD2; only the required level is requested.
+
+If the desired level is not cached, \texttt{LOD\_REQUEST} is sent and 3\,s
+The timeout begins. The thinner level on hand is displayed until a response arrives.
+Request is dropped at timeout; if the condition persists, the same level is reset
+can be desired. The empty answer is permanent: that level is never asked again.
+
+\subsection{In-editor live preview}
+\label{sec:editor-onizleme}
+
+Live connection can also be installed inside the Godot editor without running the game.
+When a scene carrying the \texttt{kanca\_live} marker at its root is opened, the plugin starts the runtime client under that root. The synchronized nodes appear in the 3D viewport; the lower panel also shows what the active cut camera sees in a 16:9 ratio. Since the added nodes do not have an owner assigned, they are not written to disk when the scene is saved. In this mode, LOD is disabled because the distance to the editor camera does not provide information about the shooting cameras.
+
+\subsection{Review camera and HUD}
+\label{sec:inceleme-kamerasi}
+
+Independent review for the client to verify the live preview
+camera has been added. activated by \texttt{C} key; left button trajectory, right
+button or scroll pan, wheel zoom, \texttt{F} framing. This
+the camera is not part of synchronization; only the artist's Godot
+returns the result on the side.
+
+HUD, connection status, FPS, RTT, node and cut counts, and LOD counters
+indicates. These meters are for diagnosis; measurement data is not from the HUD, but from the protocol
+It is generated from its own event record.
+
+\section{Wire protocol implementation}
+\label{sec:protokol-gercekleme}
+
+\subsection{Framing and codec}
+\label{sec:cerceveleme}
+
+Each frame consists of the following four areas:
+
+\begin{lstlisting}[language=C,caption={Wire frame. Covers the \texttt{length}, opcode and
+seq fields; all fields are little-endian.},label={lst:frame}]
+u32 length   // opcode + seq + payload
+u16 opcode
+u32 seq
+u8  payload[length - 6]
+\end{lstlisting}
+
+The length field also counts the opcode and seq; thus the receiver can parse the entire frame with a single read. The maximum payload is limited to 16 MiB; this limit prevents a malformed length field from consuming memory. The sequence number (\texttt{seq}) is used for diagnostics and tracing; reliability is based not on the sequence number but on the revision/ACK mechanism.
+
+The codec has been written separately in two languages: \texttt{blender\_addon/kanca/protocol.py} and \texttt{godot\_addon/addons/kanca/runtime/protocol.gd}. To guarantee that both implementations produce the same bytes, 24 fixed vectors are stored in \texttt{protocol/golden/vectors.json}. Each vector consists of an opcode, field values, and the expected byte sequence; tests read the same file in both languages. A codec change cannot pass the tests without updating the other language.
+
+\subsection{Handshake}
+\label{sec:el-sikisma}
+
+The handshake flow is shown in Figure~\ref{fig:el-sikisma}; in implementation, the four steps are as follows:
+
+\begin{enumerate}
+  \item The client sends \texttt{HELLO}: the client UUID and the last-seen \texttt{generation}.
+  \item The server reports version, FPS, and scene name with \texttt{HELLO\_ACK}.
+  \item The server sends either \texttt{SCENE\_RESET} (if the generation changed) or directly \texttt{SHOTS} and \texttt{WELCOME}.
+  \item The server publishes the full state: nodes, meshes, materials, lights, cameras, and clips.
+\end{enumerate}
+
+During full state transmission, each node is tagged with its revision. As the client applies them, it sends \texttt{ACK}; the server updates the ACK table. In a steady state, only unacknowledged revisions and new changes are sent.
+
+\subsection{Revision and ACK}
+\label{sec:revizyon-ack}
+
+The server stores the \emph{last ACKed} revision for each node and type pair. When a new change arrives, it overwrites the unacknowledged revision; that is, merging is done according to the ACK table. In the next round, the difference is generated based on the last ACKed, not the last sent. This rule addresses three situations with a single mechanism:
+
+\begin{itemize}
+  \item \textbf{Packet loss:} The revision is resent in the next round because no ACK was received.
+  \item \textbf{Backpressure:} A bulk message that is dropped when the queue is full is automatically compensated for since no ACK was received.
+  \item \textbf{Reconnection:} The client reports the last seen object; the server resets the ACK table and sends the full state.
+\end{itemize}
+
+The 'difference according to the last sent' approach produces a silent and permanent deviation after a lost message; because the server thinks it has sent the message. The ACK-based approach structurally eliminates this class of error.
+
+\subsection{Priority classes and sequence protection}
+\label{sec:oncelik}
+
+The server uses two logical queues: \emph{control} (transform, camera, time, cut; 2048 frames) and \emph{bulk} (mesh, material, clip; 64 frames). When the control queue is full, the oldest frame is discarded; when the bulk queue is full, the new frame is dropped and the \texttt{dropped\_bulk} counter increases. A dropped bulk frame is not a permanent loss: since the ACK table holds the last applied revision, the most recent revision is regenerated in the next round. However, even though the two queues are separate, the server preserves the global input order: a bulk frame cannot overtake a control frame that entered the queue before it.
+
+This sequence guarantee ensures that a node's \texttt{NODE\_UPSERT} always goes before \texttt{MESH\_REPLACE}. If the client receives a mesh belonging to a node that has not yet been created, it holds the payload; it applies it when the node is created and only then sends the ACK. Otherwise, the server would consider an unapplied revision as delivered.
+
+\subsection{Time synchronization}
+\label{sec:zaman-senkronizasyonu}
+
+The server broadcasts \texttt{TIME\_SYNC} at 10 Hz: scene time, frame number, playback speed, and playback state. The client also sends \texttt{PING} at 1 Hz; \texttt{PONG} round-trip time is monitored with an exponentially weighted moving average. RTT/2 is used as the initial value for clock offset estimation; the actual alignment is done according to the scene time in \texttt{TIME\_SYNC} messages. In loopback, RTT is typically a few milliseconds; therefore, the hard threshold of 40 ms practically only engages when a real deviation occurs.
+
+\section{Convergence of live and baked paths}
+\label{sec:yakinsama}
+
+The thesis's hybrid claim is based on the idea that the two paths share the same scene model. In implementation, this is achieved with a single set of source functions: \texttt{snapshot.py} generates node information, \texttt{anim.py} generates clips, \texttt{shots.py} generates the cut list. The live path converts the output of these functions into protocol messages, while the bake path writes the same output to a GLB and a side file. The only difference between the two paths is the transport format.
+
+The side file keeps the cut list and clip manifest outside of glTF. On the Godot side, a \texttt{EditorScenePostImport} script reads this file and constructs \texttt{KancaBakedPlayer} nodes and the cut list. Thus, the bake output uses the same runtime components as the live path; from the game's code perspective, there is no difference between the live and baked scene.
+
+Convergence will be tested in the fifth section based on two criteria: the selection of the same camera at the same time (cut error, frames) and the generation of the same clip phase (position error, cm). This section only defines how the measurement is made; the numbers belong to the evaluation section.
+
+\section{Kanca Studio}
+\label{sec:studio}
+
+Since the core consists of two separate processes, process management brings a separate load during demo and measurement. \texttt{app/kanca\_studio.py} is a single-window controller written with PySide6:
+
+\begin{itemize}
+  \item Starts Blender in headless mode (\texttt{blender -b sahne.blend -P
+        start\_live.py}) and waits for the port to open.
+  \item Once the port opens, starts Godot with \texttt{--kanca-connect}.
+  \item Runs Bake and shows the output path.
+  \item Closes all processes it started with \texttt{SIGTERM}, if necessary
+        with \texttt{SIGKILL}.
+\end{itemize}
+
+The Studio is not a contribution of the thesis; however, it is necessary
+for the measurement harness to run with a single command and for the demo to be reproducible. The application looks for Blender and Godot from \texttt{PATH}; paths can be changed from the settings.
+
+\section{Test strategy}
+\label{sec:test}
+
+The tests are divided into three layers (Table~\ref{tab:testler}). The goal is to catch errors without running the engine whenever possible; and for tests that require the engine, to run them with a single command and in a repeatable manner.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Layer & Scope & Tool \\
+    \midrule
+    Unit & Codec round-trip, golden bytes, frame boundaries &
+      \texttt{tests/protocol} \\
+    Component & Snapshot, split normal, LOD, bake output &
+      \texttt{tests/blender} \\
+    System & Live server $\leftrightarrow$ Godot tour, handshake, reconnect & \texttt{tests/integration} \\
+    Smoke & Running all layers in a single command &
+      \texttt{tests/smoke.sh} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Test layers and scopes.}
+  \label{tab:testler}
+\end{table}
+
+Codec tests verify that the encode-decode loop preserves the fields for each opcode and that the 24 golden vectors match byte by byte. Component tests run within headless Blender: it is checked that a flat-shaded cube is divided into 24 separate vertices, that vertices are shared in a smooth-shaded model, that a lower LOD level is generated, and that the bake output contains the side file. System tests start a real server, connect the Godot client, and verify that the initial full state is applied.
+
+The smoke test (\texttt{tests/smoke.sh}) runs nine groups in sequence and produces a single summary line. This script is the primary tool for catching regressions during daily development; measurements in the evaluation section were taken with the code state where all nine groups passed.
+
+\section{Encountered problems and solutions}
+\label{sec:sorunlar}
+
+\subsection{Centering of corner norms}
+\label{sec:split-normal}
+
+In the first realization, meshes were sourced by location. The result is flat in Godot
+it was the soft gradient of shadowed surfaces; the edges of the cube
+It became blurry, hard surfaces looked plastic. The root cause is Blender's
+storing corners sharing the same position with different norms,
+and reducing these norms to a single value.
+
+The solution was to make the source key the \texttt{(vertex\_index, normal)} pair and to round the normals with $10^{-5}$ sensitivity. A flat-shaded cube is now sent with 24 vertices instead of 8; in a smooth-shaded model, the vertex count remains below the number of triangles. Both cases have been connected to the regression test. This error has shown that visual accuracy should be measured not only by 'Did the mesh arrive?' but also by the correctness of normals and winding.
+
+\subsection{Winding Direction}
+\label{sec:sarim}
+
+Blender triangles wait counterclockwise, Godot waits clockwise. When indices are transferred as they are, surfaces are visible from the inside and backface culling works incorrectly. The solution is to swap the second and third index of each triangle. This transformation is done at a single point during serialization and is the responsibility of the mesh creator, not the codec.
+
+\subsection{Meaningless LOD levels}
+\label{sec:bos-lod}
+
+Decimate, when it reduced a cube with 12 triangles to 4 triangles at a rate of 0.35, it turned into a sharp triangle. In the first version, this level was still sent; when the client moved away, the model became corrupted. In the second version, production was completely skipped and the request was left unanswered; this time the client would fall into a 3s timeout and repeat the same request. The final solution is to return an empty \texttt{LOD\_VARIANT}: the client interprets this as "no level", stays on the full mesh, and closes the request. This eliminates both visual corruption and request looping.
+
+\subsection{Not the last sent, but the last ACKed}
+\label{sec:ack-vakasi}
+
+The delta table was initially maintained based on the "last sent revision." After a lost message, the server assumed that the client had received that revision; the next delta was generated based on the wrong base. The error occurred not only in case of packet loss but also during backpressure. When the table was changed to "last ACKed revision," both situations corrected themselves automatically. This case is the most concrete evidence of the protocol contribution of the thesis: correctness is tied not to the message being sent, but to the receiver reporting what it has applied.
+
+\section{Chapter summary}
+\label{sec:gercekleme-ozet}
+
+This section describes the implementation of Kanca's operations. On the Blender side, a plugin was set up that accesses \texttt{bpy} from a single point, merges at 30 Hz, and broadcasts with a two-threaded server; on the Godot side, a runtime client was established that manages the connection, recording, application, clips, and LOD. Both sides communicate via a binary protocol tested with 24 golden vectors. Revision/ACK-based delta, empty LOD response, and preservation of corner normals are three representative issues that arise and are resolved during the implementation.
+
+The next section addresses the measurement of this system: the experimental setup, metrics, E1--E4 experiments, and the obtained results. The module and file names defined in this section have been preserved exactly to match the references in the evaluation section.

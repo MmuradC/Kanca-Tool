@@ -1,0 +1,153 @@
+% ---------------------------------------------------------------------------
+% 2. Conceptual Background and Related Works
+% ---------------------------------------------------------------------------
+
+\chapter{Conceptual Background and Related Works}
+\label{ch:arkaplan}
+
+This section summarizes the four areas on which Kanca is based: Blender's scene and time model, Godot's runtime and import model, the glTF 2.0 transmission format, and existing DCC--engine connection tools. Then, the literature on delta synchronization, LOD, and evaluation methods is examined. The section concludes by defining the position of the thesis within this literature and the research gap.
+
+\section{Blender's Scene and Time Model}
+\label{sec:blender-ic}
+
+In Blender, a scene is a graph of objects and data blocks; displayed
+and the exported result is the \emph{evaluated} version of this graph.
+Assessment by dependency graph (depsgraph)
+Executed: modifiers, restrictors, drivers, and parental relationships
+are nodes in the graph; when a data block changes, it is only connected to it
+nodes are recalculated \cite{blendermanual}. This distinction for Kanca
+is decisive: when the evaluated graph is read instead of the raw scene,
+Subdivision Surface, Array, or Decimate seen by the artist in the viewport
+the result is conveyed to Godot as is.
+
+Blender notifies changes to scripts with two callback families. \texttt{depsgraph\_update\_post} runs after evaluation is complete and reports which data blocks have been updated; \texttt{frame\_change\_post} is triggered when the timeline position changes. Both callbacks run in the main thread. Since Blender's Python API is not thread-safe, performing network operations inside these callbacks will lock the interface and lead to race conditions. For this reason, Kanca only marks 'dirty' in the callbacks; the actual serialization is done in a persistent timer recorded with \texttt{bpy.app.timers} \cite{blendermanual}.
+
+Animation data is stored in actions and NLA (Non-Linear Animation) strips. An action consists of keyframes per channel via f-curves; NLA strips, on the other hand, place, trim, and overlap actions on the timeline. The important point in terms of export is that the NLA produces the \emph{evaluated} timing: the actual time range resulting from the strips' starts, repeats, and blends is different from the raw action duration. Kanca samples clips from this evaluated range.
+
+Camera cuts are not a separate data type in Blender; they are traditionally represented by timeline markers and a camera assigned to each marker. If the \texttt{camera} field of a marker is filled, it is interpreted that there is a cut at that frame. This representation is useful within Blender itself; however, it has no equivalent in scene formats like glTF. One of the motivations of the thesis is to transform this implicit rule into an explicit data model.
+
+\section{Godot's runtime and import model}
+\label{sec:godot-ic}
+
+In Godot, a game scene is a tree of nodes; each node has a type, a name, and a transform relative to its parent. Nodes are accessed with \texttt{NodePath}. Singular scripts saved as Autoload are automatically added to the tree when the scene loads and live throughout the game; the Kanca client uses this mechanism \cite{godotdocs}. Runtime updates need to preserve existing nodes because the game code holds direct references to the nodes. Re-creating a node silently invalidates these references.
+
+Mesh data is carried with \texttt{ArrayMesh}. Corner positions, normals, and indices are provided as separate arrays; the surface is connected to 0 and assigned to the \texttt{MeshInstance3D.mesh} field. Godot considers clockwise triangle winding as the front face; Blender's counterclockwise winding will appear inside-out if not converted \cite{godotdocs}. Since normals are carried per corner, when Blender's split normals used at sharp edges are not preserved, flat-shaded surfaces are drawn with a smooth gradient. These two details are discussed as cases in the fourth chapter.
+
+Animation is played with the \texttt{AnimationPlayer} node. A \texttt{Animation} source consists of key frames and time stamps per channel; 3D transformation channels are stored as position, rotation, and scale. Kanca takes the clip from the network once and places it into a local \texttt{AnimationPlayer}; thus, network latency only affects synchronization error, not the smoothness of the animation. Camera transitions are done with the \texttt{Camera3D.current} assignment; only one camera is active at a time.
+
+On the import side, Godot converts the source file into a scene source.
+\texttt{EditorScenePostImport} script, after the import is complete
+allows you to make changes to the stage tree \cite{godotdocs}. Kanca's
+bake path uses this hook: the \texttt{cutscene.json} next to glTF
+is read, the cutlist and director's node are established. Thus, the baked scene
+The live stage shares the same runtime components.
+
+\section{glTF 2.0 and time data transfer}
+\label{sec:gltf}
+
+glTF 2.0 is a JSON-based 3D scene transmission format defined by the Khronos Group \cite{gltf2024}. A scene consists of a node hierarchy, meshes, PBR materials, cameras, skeletons, and animations; binary buffers and images are kept separate. GLB is a package format that combines JSON with binary buffers into a single file. The axis layout of glTF is Y-up; Blender's Z-up scene is rotated when exported.
+
+Blender's glTF exporter can write NLA strips as separate animations (\texttt{export\_animation\_mode="NLA\_TRACKS"}); camera and light export is controlled by separate flags \cite{blendermanual}. However, there is no concept of 'cut' in the glTF data model: animations consist of time intervals and channels; which camera is active at which frame is not information at the scene level. This gap is the rationale for Kanca's side-file approach.
+
+The sidecar file (\texttt{cutscene.json}) carries the cut list, clip manifest, node identifiers, and producer version. This design separates editorial time data from scene geometry. A similar separation is done in the visual effects and animation world with OpenTimelineIO: OTIO is an open format used to transport the editing timeline (clip, track, stack) between tools \cite{otio}. OTIO is not a runtime scene format; Kanca's sidecar, on the other hand, is narrow enough to be consumed directly by the engine. Both approaches share the same principle: timing should be independent of geometry and readable.
+
+\section{DCC--engine live connection tools}
+\label{sec:araclar}
+
+Tools that bridge Blender with game engines can be grouped into three categories: live link, file-based import/export, and asset management. This thesis deals with the first two groups.
+
+\textbf{Meridian} establishes a real-time connection over TCP between Blender and Godot; the product page explicitly lists mesh, camera, and light synchronization, and also offers scene export and lightmap generation \cite{meridian}. Animation synchronization or cut management is not claimed on the page; LOD is also not mentioned. While this demonstrates the existence of a live connection, it also makes the distinguishing points of the thesis visible.
+
+\textbf{Blender-Godot Pipeline} is a glTF-based export/import pipeline \cite{bgpipeline}. It transfers colliders, multi-mesh setups, scripts, and NavMesh defined in Blender to Godot; animations and PBR materials pass through the glTF standard. The tool is not live: the user exports the glTF and imports it into Godot. The product page states that supported Godot versions are 4.1--4.6; this indicates that file-based pipelines require maintenance along with engine versions.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l l X l@{}}
+    \toprule
+    Tool & Type & Live & Time and scrubbing & LOD \\
+    \midrule
+    Meridian & TCP livelink & Yes &
+      Animation synchronization and scrubbing management not specified & None \\
+    Blender-Godot Pipeline & glTF export/import & No &
+      glTF animation exists; concept of scrubbing absent & None \\
+    Kanca & TCP binary protocol & Yes &
+      Clip and scrub list, first-class data & Client-driven \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Comparison of the examined tools; ``not specified'' shows features not claimed on the product page.}
+  \label{tab:araclar}
+\end{table}
+
+The differences in the table explain why the thesis defines a new protocol. Current tools are either live but do not carry time semantics, or they carry time data but are not live. Kanca attempts to combine liveness and time fidelity in the same protocol.
+
+\section{Delta synchronization and reliability}
+\label{sec:delta-literatur}
+
+When a scene is synchronized between two endpoints, there are two main strategies: sending a full snapshot or sending only the changed parts. A full snapshot is simple and self-repairing in case of loss; however, its cost increases linearly as the scene grows. Delta reduces bandwidth; in return, it raises the question, 'delta relative to which base?' If the server does not actually know which version the client has applied, the difference it generates is based on the wrong base and a silent drift occurs.
+
+Kanca fixes this issue by applying \emph{last ACKed} for each node and message type pair.
+resolves by saving the revision. The recipient notifies the revision applied by ACK;
+The server produces the next difference according to this revision. The approach is TCP's byte
+flow is independent of reliability: TCP retransmits lost bytes,
+However, a message dropped on the application layer (backprint, reconnection
+or a payload rejected by the client) does not compensate. Application
+At the ACK level, it closes the difference between "sent" and "applied."
+This distinction is also the basis of the ACK case in the fourth chapter.
+
+In real-time interaction, latency is important not only as an average but also in terms of distribution. Claypool and Claypool experimentally examined the effect of latency on player action in games and showed that user perception is sensitive more to tail behavior than to the average value \cite{claypool2006}. Therefore, the thesis reports latency as p50 and p95. TCP_NODELAY is used to reduce the latency of small frames; the Nagle algorithm combines small writes, adding unwanted delay in interactive streams.
+
+\section{Level of Detail (LOD)}
+\label{sec:lod-literatur}
+
+Luebke and colleagues classify level of detail along three axes: discrete, continuous, and view-dependent. Discrete LOD selects one of several pre-produced models for an object; the selection is usually based on screen-space size. Continuous LOD blends different levels of detail of the same model smoothly. View-dependent LOD makes the selection according to the camera's position and viewing direction.
+
+Kanca's approach is close to discrete LOD: at most two reduced levels are generated for each mesh, and as the object approaches, it returns to a finer level. The selection criterion is the pixel radius of the object in screen space; this combines distance and field of view into a single number. Hysteresis is used to prevent flickering at the threshold: the threshold for transitioning to a lower level is different from the threshold for returning to the full level. Hysteresis is the application of the oscillation prevention principle from classical control systems to LOD and is widely used in the literature \cite{luebke2003}.
+
+Deciding the LOD on the client is the architectural choice of this thesis. The server (Blender) does not know how much space any object occupies on the screen; viewport height, field of view, and camera position are on the client (Godot). For this reason, Kanca uses a 'client pulls' (pull) model rather than the server 'pushes' (push) model: the client notifies which level it needs, and the server only generates and caches that variant. This model prevents unnecessary variant generation and bandwidth waste.
+
+\section{Evaluation method}
+\label{sec:yontem-literatur}
+
+Since the thesis is based on the design and evaluation of an artifact, it fits within the framework of design science. Hevner and colleagues define two cycles of design science in information systems research: the relevance cycle (from real-world problem to design) and the rigor cycle (from knowledge base to design) \cite{hevner2004}. Evaluation should be based on measurable evidence showing the extent to which the artifact solves the problem. In Kanca, this evidence consists of the E1--E4 experiments conducted with pre-registered thresholds.
+
+For the experimental method, the framework of Wohlin and colleagues is followed: identification of independent and dependent variables, setup of the experimental design, planning of repetitions and statistical analysis, classification of threats to validity \cite{wohlin2012}. In a single-person graduation project, the sample size is limited; therefore, the thesis uses non-parametric summaries (median, interquartile range) and paired bootstrap confidence intervals. The aim is to make the uncertainty of the results visible even in a small sample.
+
+\section{Research gap and the position of the thesis}
+\label{sec:bosluk}
+
+The literature and tool review points to three gaps. First, while live link tools convey scene geometry and camera/light state, they do not make the cutscene's \emph{time semantics}---cut boundaries, camera assignments, NLA strip timing---part of the protocol. Second, tools that use delta streaming often rely on the assumption that data is "sent" for accuracy; a system based on receiver acknowledgment structurally prevents silent drift under loss and backpressure. Third, LOD decisions are mostly made on the server or in the engine's own visibility system; streaming variants produced on the DCC side based on client demand and ensuring that live/baked paths share the same LOD semantics have not been sufficiently studied.
+
+Table~\ref{tab:konum} matches these gaps with the contributions of the thesis. The ``Out of Scope'' column clearly shows what the thesis does not claim; this is a deliberate choice to prevent incorrect generalizations during the defense and peer review.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X X@{}}
+    \toprule
+    Topic & Approach of this thesis & Out of scope \\
+    \midrule
+    Live connection & TCP loopback, binary frame, 30 Hz merging &
+      Real network, multi-user, WAN \\
+    Time semantics & Cut list and clip manifest in the protocol &
+      Audio, subtitles, game events \\
+    Delta accuracy & Revision per node + last ACK base &
+      Vertex region deltas (stretch) \\
+    LOD & Client loot, pixel radius, hysteresis &
+      Continuous LOD, image-dependent sampling \\
+    Output & GLB + \texttt{cutscene.json}, same scene model &
+      Material textures, shader graph \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Research gaps, thesis approach, and excluded
+  topics.}
+  \label{tab:konum}
+\end{table}
+
+This positioning contributes to the thesis of the "first living Blender--Godot connection."
+It does not base it on an indefensible claim like this. Vehicles like Meridian live
+has already shown that connection is possible \cite{meridian}. Kanca's
+the difference is live connection cutscene timing, ACC-based delta accuracy, and
+An architecture combining client plundering with LOD \emph{explicit and measured}
+is to present. The third section covers the requirements of this architecture and design decisions
+details.

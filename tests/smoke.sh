@@ -113,15 +113,25 @@ fi
 
 # 5. Kanca Studio control panel (starts/stops the headless server) ----------
 if python3 -c 'import PySide6' >/dev/null 2>&1 && command -v "$BLENDER" >/dev/null 2>&1; then
-  # Izole XDG_CONFIG_HOME: test, kullanicinin kayitli portunu (QSettings) ezmesin.
-  STUDIO_CFG="$(mktemp -d)"
-  if QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="$STUDIO_CFG" \
-      python3 tests/app/studio_smoke.py >/tmp/kanca-studio.log 2>&1; then
-    rm -rf "$STUDIO_CFG"
-    record pass "studio-app" "$(grep -o 'port=[0-9]*.*stopped=True' /tmp/kanca-studio.log | tail -1)"
-  else
-    fail "studio-app" "see /tmp/kanca-studio.log"
-    grep -E "STUDIO_SMOKE|Traceback|Error" /tmp/kanca-studio.log | tail -10 >&2 || true
+  STUDIO_SCENE_OK=1
+  if [ ! -f "$ROOT/demo/blender/kanca_demo.blend" ]; then
+    if ! "$BLENDER" -b --factory-startup -P demo/blender/build_demo_scene.py -- \
+        --out "$ROOT/demo/blender/kanca_demo.blend" >/tmp/kanca-demo-build.log 2>&1; then
+      fail "studio-app" "demo scene could not be built; see /tmp/kanca-demo-build.log"
+      STUDIO_SCENE_OK=0
+    fi
+  fi
+  if [ "$STUDIO_SCENE_OK" -eq 1 ]; then
+    # Izole XDG_CONFIG_HOME: test, kullanicinin kayitli portunu (QSettings) ezmesin.
+    STUDIO_CFG="$(mktemp -d)"
+    if QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="$STUDIO_CFG" \
+        python3 tests/app/studio_smoke.py >/tmp/kanca-studio.log 2>&1; then
+      rm -rf "$STUDIO_CFG"
+      record pass "studio-app" "$(grep -o 'port=[0-9]*.*stopped=True' /tmp/kanca-studio.log | tail -1)"
+    else
+      fail "studio-app" "see /tmp/kanca-studio.log"
+      grep -E "STUDIO_SMOKE|Traceback|Error" /tmp/kanca-studio.log | tail -10 >&2 || true
+    fi
   fi
 else
   SKIP=$((SKIP + 1)); SUMMARY+=("$(printf '%-5s %-22s %s' "skip" "studio-app" "PySide6 or blender missing")")

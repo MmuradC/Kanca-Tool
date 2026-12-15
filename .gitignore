@@ -55,3 +55,10 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# Generated minimal example
+examples/minimal-cutscene/out/
+
+# Release archives
+dist/
+*.zip

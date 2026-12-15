@@ -25,7 +25,7 @@ func _enter_tree() -> void:
 		add_autoload_singleton(AUTOLOAD_NAME, AUTOLOAD_PATH)
 
 	_live = EDITOR_LIVE.new()
-	add_control_to_bottom_panel(_live, "Kanca Canlı")
+	add_control_to_bottom_panel(_live, "Kanca Live")
 	scene_changed.connect(_on_scene_changed)
 	scene_closed.connect(_on_scene_closed)
 	_open_initial_scene.call_deferred()

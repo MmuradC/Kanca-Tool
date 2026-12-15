@@ -1,47 +1,51 @@
-# Sorun giderme
+# Troubleshooting
 
-## Blender veya Godot bulunamadı
+## Blender or Godot is not found
 
-`blender` ve `godot` komutlarının `PATH` içinde olduğundan emin olun:
+Make sure the `blender` and `godot` commands are on `PATH`:
 
 ```bash
 blender --version
 godot --version
 ```
 
-Kanca Studio farklı yollar için kendi ayarlarını kullanır. `verify.py --require-tools` eksik aracı hata olarak raporlar.
+Kanca Studio can use custom executable paths from its settings.
+`verify.py --require-tools` reports a missing tool as an error.
 
-## Godot panelinde Kanca görünmüyor
+## The Kanca dock is missing in Godot
 
-1. `python3 install.py --godot-project /yol/proje` komutunu çalıştırın.
-2. Godot'ta `Project > Project Settings > Plugins` bölümünden **Kanca Live Sync** eklentisini etkinleştirin.
-3. `project.godot` içinde `KancaRuntime` autoload'unun bulunduğunu kontrol edin.
+1. Run `python3 install.py --godot-project /path/to/project`.
+2. Enable **Kanca Live Sync** under `Project > Project Settings > Plugins` in Godot.
+3. Check that the `KancaRuntime` autoload exists in `project.godot`.
 
-## Canlı bağlantı kurulmuyor
+## The live connection cannot be established
 
-- Blender tarafında **Start Live Sync** düğmesine basın.
-- Varsayılan adres `127.0.0.1`, port `7777` olmalıdır.
-- Portu başka bir süreç kullanıyorsa Studio'daki port değerini değiştirin.
-- Bu ağ ortamında güvenlik duvarı loopback bağlantısını engellememelidir.
+- Press **Start Live Sync** in Blender.
+- The default address is `127.0.0.1` and the default port is `7777`.
+- If another process uses the port, choose a different port in Studio.
+- A firewall must not block the loopback connection.
 
-## Bake sonrası Godot'ta animasyon oynamıyor
+## Baked animation does not play in Godot
 
-- `.glb` ve `cutscene.json` dosyalarının aynı klasörde olduğundan emin olun.
-- Godot projesindeki `importer_defaults` ayarının `res://addons/kanca/import/bake_post_import.gd` dosyasını gösterdiğini kontrol edin.
-- Godot projesinin `.godot/` import önbelleğini yeniden oluşturun.
+- Verify that the `.glb` and `cutscene.json` files are in the same directory.
+- Check that the Godot project's `importer_defaults` setting points to
+  `res://addons/kanca/import/bake_post_import.gd`.
+- Clear and regenerate the project's `.godot/` import cache.
 
-## Kanca Studio açılmıyor
+## Kanca Studio does not open
 
 ```bash
 python3 -c "import PySide6"
 ```
 
-Bu komut hata veriyorsa PySide6 kurun: `python3 -m pip install PySide6`.
+If this fails, install PySide6 with `python3 -m pip install PySide6`.
 
-Wayland veya başsız oturumda test için `QT_QPA_PLATFORM=offscreen` kullanılabilir. Normal kullanım için bir masaüstü oturumu gerekir.
+For a headless or Wayland test session, set `QT_QPA_PLATFORM=offscreen`. Normal
+use requires a desktop session.
 
-## Testler neden atlanıyor?
+## Why are some tests skipped?
 
-`tests/smoke.sh` Blender veya Godot bulamazsa ilgili süiti `skip` olarak raporlar. Bu bir hata değildir. Tam doğrulama için iki araç da `PATH` içinde olmalıdır.
+`tests/smoke.sh` reports a suite as `skip` when Blender or Godot is unavailable.
+This is expected. A full verification requires both tools on `PATH`.
 
-Ayrıntılı test komutları için [testing.md](testing.md) dosyasına bakın.
+See [testing.md](testing.md) for detailed test commands.

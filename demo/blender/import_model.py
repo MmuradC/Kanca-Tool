@@ -11,10 +11,10 @@
 is verified before importing so an HTML error page is reported as such instead
 of failing later inside the glTF importer.
 
-Kanca Studio runs this from "Model içe aktar".  The result is the same shape as
+Kanca Studio runs this from "Import model". The result has the same shape as
 the procedural demo: the model, a sun, three cameras framed from the model's
-bounding box and a few timeline markers, so "Canlı önizlemeyi başlat" works at
-once and the artist only has to start editing.
+bounding box and a few timeline markers, so "Start live preview" works
+immediately and the artist only has to start editing.
 """
 
 from __future__ import annotations
@@ -98,7 +98,7 @@ def build(model: Path) -> bpy.types.Scene:
     bpy.ops.import_scene.gltf(filepath=str(model))
     imported = [o for o in bpy.data.objects if o not in before]
     if not any(o.type == "MESH" for o in imported):
-        raise RuntimeError(f"{model.name}: içinde mesh yok")
+        raise RuntimeError(f"{model.name}: no mesh inside")
 
     center, radius = _world_bounds(imported)
     # Distance at which a sphere of `radius` fills the frame for a given lens.
@@ -141,18 +141,18 @@ def download(url: str) -> Path | None:
         with urllib.request.urlopen(request, timeout=60) as response:
             length = response.headers.get("Content-Length")
             if length and int(length) > MAX_DOWNLOAD_MB * 1024 * 1024:
-                print(f"KANCA_IMPORT url çok büyük: {int(length) / 1024 / 1024:.0f} MiB", flush=True)
+                print(f"KANCA_IMPORT url is too large: {int(length) / 1024 / 1024:.0f} MiB", flush=True)
                 return None
             written = 0
             with target.open("wb") as handle:
                 while chunk := response.read(1 << 20):
                     written += len(chunk)
                     if written > MAX_DOWNLOAD_MB * 1024 * 1024:
-                        print(f"KANCA_IMPORT indirme sınırı aşıldı ({MAX_DOWNLOAD_MB} MiB)", flush=True)
+                        print(f"KANCA_IMPORT download limit exceeded ({MAX_DOWNLOAD_MB} MiB)", flush=True)
                         return None
                     handle.write(chunk)
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as exc:
-        print(f"KANCA_IMPORT indirilemedi: {exc}", flush=True)
+        print(f"KANCA_IMPORT download failed: {exc}", flush=True)
         return None
 
     head = target.read_bytes()[:20]
@@ -165,7 +165,7 @@ def download(url: str) -> Path | None:
         target.replace(text)
         print(f"KANCA_IMPORT downloaded={text} bytes={written} format=gltf", flush=True)
         return text
-    print(f"KANCA_IMPORT bu bir glTF değil (ilk baytlar {head[:8]!r}) — link HTML/zip olabilir", flush=True)
+    print(f"KANCA_IMPORT this is not a glTF (first bytes {head[:8]!r}) - link HTML/zip olabilir", flush=True)
     return None
 
 
@@ -190,7 +190,7 @@ def main(argv: list[str]) -> int:
         model = str(downloaded)
     model_path, out_path = Path(model), Path(out)
     if not model_path.exists():
-        print(f"KANCA_IMPORT model bulunamadı: {model_path}", flush=True)
+        print(f"KANCA_IMPORT model not found: {model_path}", flush=True)
         return 2
     out_path.parent.mkdir(parents=True, exist_ok=True)
 

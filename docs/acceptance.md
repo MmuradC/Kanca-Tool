@@ -1,69 +1,69 @@
-# Kanca — Kabul Ölçütleri (Definition of Done)
+# Kanca - Acceptance Criteria (Definition of Done)
 
-Bu dosya, MVP'nin "tamam" sayılması için gereken ölçülebilir koşulları tanımlar. Her madde bir test veya harness çıktısıyla kanıtlanır; gözle değerlendirme tek başına yeterli değildir.
+This file defines the measurable conditions required for the MVP to be considered "done". Each item is proven by a test or harness output; Visual assessment alone is not sufficient.
 
-## 1. İşlevsel kabul
+## 1. Functional acceptance
 
-- [ ] **Demo cutscene:** 30 s, 120+ düğüm, 6 kamera kesmesi, 3 NLA şeridi; çalışan Godot penceresinde, sahne yeniden yüklenmeden oynar.
-- [ ] **Canlı düzenleme:** Blender'da transform, mesh vertex ve NLA key değişikliği Godot'ta görünür.
-- [x] **Kamera kesmeleri:** Canlı ve bake yollarında aynı shot listesi; kesme sınırları eşleşir.
-      Zamanlama ayrıntısı: `docs/olcum-sonuclari.md` — sürekli oynatma ≤ 1 kare, döngü sarması açık.
-      Kanıt: E2 (`bench/harness/run.py --exp e2`) — kesme uyuşmazlığı 0, konum/ölçek hatası 0,
-      dönüş 9.7×10⁻⁶°; ayrıca `tests/bake/` her kesme sınırında kamerayı doğruluyor.
-- [x] **Bake:** `.glb` + `cutscene.json` üretilir; Godot import sonrası sahne oynar.
-      Kanıt: `tests/bake/check_bake.py` (GLB'de animasyon + `kanca_id` extras, yan dosya tutarlılığı,
-      `KancaBakedPlayer`ın eklenmesi, animasyonların tek klipte birleşmesi, 4 kesme sınırında kamera ve poz eşleşmesi).
-- [x] **LOD:** Yakın→uzak kamera hareketinde seviye değişir; üçgen sayısı düşer; geçiş sayısı sınırlı.
-      Kanıt: E5 (üçgen −65 %, bayt −64.9 %), `live-roundtrip` (istemci talan seviye değişimi, `lod1=1`),
-      `blender-pipeline` (LOD1 üretimi). Histerezis geçiş sayısı ölçülmedi.
-- [ ] **Yeniden bağlanma:** Godot istemcisi kapatılıp açıldığında sahne doğru duruma gelir; yinelenen düğüm oluşmaz.
+- [ ] **Demo cutscene:** 30 s, 120+ nodes, 6 camera cuts, 3 NLA strips; In a running Godot window, the scene plays without reloading.
+- [ ] **Live editing:** Transform, mesh vertex and NLA key change in Blender appears in Godot.
+- [x] **Camera cuts:** Same shot list in live and bake tracks; cutoff limits match.
+      Timing detail: `docs/measurements.md` - continuous playback ≤ 1 frame, loop wrap on.
+      Evidence: E2 (`bench/harness/run.py --exp e2`) - interrupt mismatch 0, position/scale error 0,
+      rotation 9.7×10⁻⁶°; also `tests/bake/` verifies the camera at every cutoff limit.
+- [x] **Bake:** `.glb` + `cutscene.json` are produced; The scene plays after Godot import.
+      Proof: `tests/bake/check_bake.py` (animation in GLB + `kanca_id` extras, side file consistency,
+      Addition of `KancaBakedPlayer`, merging of animations into a single clip, camera and pose matching at 4-cut limit).
+- [x] **LOD:** Level changes when camera movement near→far; the number of triangles decreases; The number of passes is limited.
+      Evidence: E5 (triangle −65 %, byte −64.9 %), `live-roundtrip` (client loot level change, `lod1=1`),
+      `blender-pipeline` (LOD1 production). The number of hysteresis transitions was not measured.
+- [ ] **Reconnect:** The scene becomes correct when the Godot client is closed and opened; no duplicate nodes are formed.
 
-## 2. Performans kabulü
+## 2. Acceptance of performance
 
-| Ölçüt | Hedef | Ölçüm |
+| Criterion | Target | Measurement |
 |---|---|---|
-| Uçtan uca gecikme (p95) | ≤ 100 ms | Harness, 30 Hz birleştirme, loopback |
-| Kesme zamanlama hatası | ≤ 1 kare | 10/10 koşu, canlı ve bake — ölçülen: sürekli oynatma 0.6–7.2 ms ✅, döngü sarması 3.7–121 ms ⚠️ |
-| Bant genişliği azalması | ≥ 3× (delta vs tam anlık görüntü) | 100 düğümlü sahne |
-| LOD üçgen azalması | ≥ %20 | M/L sahneleri |
-| LOD bant genişliği azalması | ≥ %25 | M/L sahneleri |
-| Bake süresi | ≤ 15 s | Demo sahnesi |
-| 30 dk soak | Hata yok, RSS artışı < 50 MB | Otomatik — ölçülen: +34.3 MB |
+| End-to-end delay (p95) | ≤ 100ms | Harness, 30 Hz combining, loopback |
+| Interrupt timing error | ≤ 1 frame | 10/10 running, live and bake - measured: continuous playback 0.6–7.2 ms ✅, loop wrap 3.7–121 ms ⚠️ |
+| Bandwidth reduction | ≥ 3× (delta vs full snapshot) | 100 knot scene |
+| LOD triangle reduction | ≥ 20% | M/L scenes |
+| LOD bandwidth reduction | ≥ 25% | M/L scenes |
+| Bake time | ≤ 15 s | Demo scene |
+| 30 min soak | No errors, RSS boost < 50 MB | Automatic - measured: +34.3 MB |
 
-> Bu eşikler ön-kayıtlıdır. Tutmazsa sonuç yine raporlanır; kabul için tek koşul ölçümün dürüst ve tekrarlanabilir olmasıdır.
+> These thresholds are pre-registered. If it doesn't work, the result is reported again; The only condition for acceptance is that the measurement be honest and reproducible.
 
-**İlk ölçüm (E1/E2/E3).** Tek makine, loopback, 102 düğüm, 20 Hz düzenleme:
-uçtan uca gecikme p50 4.1 ms / p95 19.3 ms (eşik ≤ 100 ms); tam durum 202 KiB,
-delta 68 B/düzenleme (eşik ≥ 3×, model bazlı oran ~3.0×10³); canlı↔bake yakınsaması
-kesmede ve pozda float32 gürültüsü düzeyinde; LOD üçgen −65 %, bayt −64.9 %
-(eşikler %20 / %25); bake 0.13 s (eşik ≤ 15 s).
-Kesme zamanlaması ilk kez ölçüldü (3 koşu): sürekli oynatmada ≤ 1 kare, döngü
-sarmasında 1 kareyi aşabiliyor — mekanizma ve iki aday düzeltme raporda. Tanımlar ve sınırlar: `bench/README.md`.
+**First measurement (E1/E2/E3).** Single machine, loopback, 102 nodes, 20 Hz editing:
+end-to-end delay p50 4.1 ms / p95 19.3 ms (threshold ≤ 100 ms); full state 202 KiB,
+delta 68 B/regulation (threshold ≥ 3×, model-based ratio ~3.0×10³); live↔bake convergence
+float32 noise level at clipping and exposure; LOD triangle −65 %, byte −64.9 %
+(thresholds 20% / 25%) bake 0.13 s (threshold ≤ 15 s).
+Cutting timing measured for the first time (3 runs): ≤ 1 frame in continuous playback, loop
+can exceed 1 frame in its wrapping - the mechanism and two candidate corrections are in the report. Definitions and limits: `bench/README.md`.
 
-## 3. Kararlılık ve kalite
+## 3. Stability and quality
 
-- [x] `tests/smoke.sh` temiz checkout'ta yeşil.
-- [x] Protokol codec'i Python ve GDScript'te aynı golden vektörlerle uyumlu.
-- [x] 30 dk soak: istisna yok, düğüm sızıntısı yok, bellek artışı sınırlı.
-      Kanıt: E4 (`bench/results/e4-soak.csv`) — 1800 s, RSS +34.3 MB (< 50 MB), 102 düğüm sabit,
-      1 yeniden bağlanma. Süreç logu saklanmadığı için "istisna yok" eğrilerden çıkarıldı.
-- [ ] Hata durumları (bağlantı kopması, sürüm uyuşmazlığı, bozuk paket) kullanıcıya anlaşılır mesajla bildirilir.
-- [ ] `bpy` erişimi `blender_api.py`'de merkezîleşir; diğer modüller yalnızca tip ve düğüm verisi için `bpy` kullanır (lint kuralı).
-- [ ] Ağ thread'lerinde `bpy` erişimi yok.
+- [x] `tests/smoke.sh` green on clean checkout.
+- [x] Protocol codec compatible with the same golden vectors in Python and GDScript.
+- [x] 30 min soak: no exceptions, no node leaks, limited memory growth.
+      Proof: E4 (`bench/results/e4-soak.csv`) - 1800 s, RSS +34.3 MB (< 50 MB), 102 nodes fixed,
+      1 reconnection. "No exceptions" were removed from the curves because the process log was not stored.
+- [ ] Error situations (disconnection, version mismatch, corrupted package) are notified to the user with a clear message.
+- [ ] `bpy` access is centralized in `blender_api.py`; other modules use `bpy` only for type and node data (lint rule).
+- [ ] No access to network threads `bpy`.
 
-## 4. Tez ve yeniden üretilebilirlik
+## 4. Thesis and reproducibility
 
-- [ ] Tez `latexmk` ile derlenir; şekil ve tablolar `bench/results/` çıktılarından üretilir.
-- [ ] Deneyler `bench/harness/run.py --exp e1 --reps 5` gibi tek komutla çalışır.
-- [ ] Her deney için CSV + özet + şekil üretilir.
-- [ ] Repo tag'i, Blender/Godot sürümleri ve replay trace'leri tez ekinde belirtilir.
-- [ ] Demo videosu ve yedek replay kaydı hazırdır.
+- [ ] The thesis is compiled with `latexmk`; Figures and tables are produced from `bench/results/` outputs.
+- [ ] Experiments run with a single command like `bench/harness/run.py --exp e1 --reps 5`.
+- [ ] CSV + summary + figure is generated for each experiment.
+- [ ] Repo tag, Blender/Godot versions and replay traces are specified in the thesis appendix.
+- [ ] Demo video and backup replay recording are ready.
 
 ## 5. Teslim paketi
 
-- [ ] Kaynak kod (MIT lisansı, `LICENSES.md`).
-- [ ] Protokol şartnamesi (`docs/protocol.md`).
-- [ ] Kullanım kılavuzu (`docs/manual.md`).
-- [ ] Benchmark sonuçları ve ham CSV'ler.
-- [ ] Tez PDF'i ve LaTeX kaynakları.
-- [ ] 3 dakikalık demo videosu.
+- [ ] Source code (MIT license, `LICENSES.md`).
+- [ ] Protocol specification (`docs/protocol.md`).
+- [ ] User manual (`docs/manual.md`).
+- [ ] Benchmark results and raw CSVs.
+- [ ] Thesis PDF and LaTeX resources.
+- [ ] 3 minute demo video.

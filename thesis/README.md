@@ -1,8 +1,8 @@
-# Tez Kaynakları
+# Thesis Resources
 
-Türkçe bitirme tezi. Hedef: 55-70 sayfa, `latexmk` ile derlenebilir.
+English graduation thesis. Target: 55-70 pages, can be compiled with `latexmk`.
 
-## Planlanan yapı
+## Planned structure
 
 ```
 thesis/
@@ -14,14 +14,14 @@ thesis/
 │   ├── 04-gercekleme.tex
 │   ├── 05-degerlendirme.tex
 │   └── 06-sonuc.tex
-├── figures/          # bench/results/ altından üretilen şekiller
-├── bib/              # biblatex kaynakları
-└── notes/            # okuma notları, haftalık raporlar
+├── figures/          # Figures produced from bench/results/
+├── bib/              # biblatex sources
+└── notes/            # reading notes, weekly reports
 ```
 
-## Kurallar
+## Rules
 
-- Şablon ve biçim kuralları danışman/üniversiteden hafta 0'da alınır.
-- Her şekil ve tablo `bench/results/` çıktısından yeniden üretilebilir olmalı.
-- Kaynakça `biblatex` + `biber`; künyeler doğrulanmadan eklenmez.
-- Haftalık yazma bloğu: Cuma 14:00-18:00.
+- Template and format rules are received from the advisor/university in week 0.
+- Each figure and table must be reproducible from the output of `bench/results/`.
+- References `biblatex` + `biber`; Imprints are not added without verification.
+- Weekly writing block: Friday 14:00-18:00.

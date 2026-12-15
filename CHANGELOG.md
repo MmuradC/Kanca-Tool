@@ -1,15 +1,27 @@
 # Changelog
 
-## 0.1.0 - ilk halka açık sürüm
+## 0.1.1 - complete English translation and rebuilt assets
 
-- Blender eklentisi ve Godot 4.7 çalışma zamanı ile canlı cutscene aktarımı.
-- İki dilli ikili protokol; Python ve GDScript codec'leri aynı golden vektörleri kullanır.
-- Transform, mesh, ışık, kamera, materyal, animasyon klibi ve kamera kesmesi aktarımı.
-- Delta/ACK akışı, 10 Hz zaman senkronizasyonu ve PING/PONG RTT ölçümü.
-- GLB + `cutscene.json` bake ve `EditorScenePostImport` ile `KancaBakedPlayer` oluşturma.
-- Üç seviyeli LOD üretimi ve histerezisli istemci LOD yöneticisi.
-- Kanca Studio masaüstü kontrol paneli.
-- Prosedürel, varlık gerektirmeyen demo sahnesi ve F-16 sinematik örneği.
-- E1-E6 ölçüm harness'ı, ham CSV sonuçları ve kabul ölçütleri.
-- Python codec, Godot conformance, Blender headless, live roundtrip, Studio ve bake testleri.
-- Sürümlenmiş kaynak paketi, Blender/Godot eklenti arşivleri, kurulum ve doğrulama scriptleri.
+- Translated all tracked repository prose, user-facing UI strings, code comments,
+  documentation, presentation sources, thesis chapters and application materials
+  into English.
+- Rebuilt diagrams, screenshots, slide decks and thesis documents from their
+  translated sources.
+- Updated release scripts, compatibility notes and install documentation for the
+  English package.
+
+## 0.1.0 - first public release
+
+- Blender add-on and Godot 4.7 runtime for live cutscene transfer.
+- Bilingual binary protocol with Python and GDScript codecs verified against the
+  same golden vectors.
+- Transform, mesh, light, camera, material, animation clip and camera-cut transfer.
+- Delta/ACK flow, 10 Hz time synchronization and PING/PONG RTT measurement.
+- GLB plus `cutscene.json` bake and `KancaBakedPlayer` post-import setup.
+- Three-level LOD generation and a hysteresis-based client LOD manager.
+- Kanca Studio desktop control panel.
+- Procedural, asset-free demo scene and an optional F-16 cinematic example.
+- E1-E6 measurement harness, raw CSV results and acceptance criteria.
+- Python codec, Godot conformance, headless Blender, live roundtrip, Studio and
+  bake tests.
+- Versioned source package, Blender/Godot add-on archives, installer and verifier.

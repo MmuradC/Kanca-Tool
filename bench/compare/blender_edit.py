@@ -95,7 +95,7 @@ def main() -> int:
         deadline = time.monotonic() + TIMEOUT_S
         while not response.exists():
             if time.monotonic() > deadline:
-                raise RuntimeError(f"{path}/{kind}: Godot {TIMEOUT_S:.0f} s içinde yanıt vermedi")
+                raise RuntimeError(f"{path}/{kind}: Godot {TIMEOUT_S:.0f} did not respond in s")
             runtime.tick()
             time.sleep(0.002)
         reply = json.loads(response.read_text())

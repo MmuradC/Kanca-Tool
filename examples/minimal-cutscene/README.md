@@ -1,31 +1,32 @@
-# Minimal cutscene örneği
+# Minimal cutscene example
 
-Bu örnek, indirilen bir model olmadan Blender'da prosedürel bir cutscene üretir,
-GLB + `cutscene.json` olarak bake eder ve oynatılabilir bir Godot projesi oluşturur.
+This example builds a procedural cutscene in Blender without downloading a
+model, bakes it to GLB plus `cutscene.json`, and creates a runnable Godot project.
 
-## Çalıştırma
+## Run
 
-Blender `PATH` içinde olmalıdır:
+Blender must be available on `PATH`:
 
 ```bash
 ./examples/minimal-cutscene/build.sh
 ```
 
-Farklı bir çıktı klasörü için:
+Choose a different output directory with:
 
 ```bash
 ./examples/minimal-cutscene/build.sh /tmp/kanca-example
 ```
 
-Godot `PATH` içindeyse script sonunda headless import çalıştırır.
+When Godot is available on `PATH`, the script also performs a headless import as
+a smoke check.
 
-## Çıktı
+## Output
 
 ```text
 out/
 ├── minimal.blend
 └── godot_project/
-    ├── addons/kanca/             Godot eklentisi
+    ├── addons/kanca/             Godot add-on
     ├── bake/
     │   ├── KancaDemo.glb
     │   └── cutscene.json
@@ -34,13 +35,13 @@ out/
     └── project.godot
 ```
 
-Godot 4.7'de `out/godot_project` projesini açın, `minimal_cutscene.tscn` sahnesini
-seçin ve **F6** ile oynatın. Sahne otomatik olarak başlar ve dört kamera kesmesini
-içeren yaklaşık dört saniyelik cutscene'i oynatır.
+Open `out/godot_project` in Godot 4.7, select `minimal_cutscene.tscn` and press
+**F6**. The scene plays automatically and shows an approximately four-second
+cutscene with four camera cuts.
 
-## Ne gösterir?
+## What it demonstrates
 
-- Prosedürel Blender sahnesi: 18 düğüm, 3 kamera, 4 kesme ve animasyonlu düğümler.
-- GLB bake ve `cutscene.json` yan dosyası.
-- `bake_post_import.gd` ile `KancaBakedPlayer` oluşturma.
-- Canlı sunucuya ihtiyaç duymayan kalıcı Godot çıktısı.
+- A procedural Blender scene with 18 nodes, 3 cameras, 4 cuts and animated nodes.
+- GLB bake plus a `cutscene.json` sidecar.
+- `bake_post_import.gd` creating `KancaBakedPlayer`.
+- Persistent Godot output that does not require a live server.

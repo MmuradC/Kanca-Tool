@@ -3,17 +3,10 @@
     blender -b demo/blender/kanca_demo.blend -P demo/blender/start_live.py -- \
         --port 7777
 
-Background Blender has no event loop, so ``bpy.app.timers`` never fires; this
-script drives ``KancaRuntime.tick()`` itself.  It is what Kanca Studio's
-"Sunucuyu başlat" button runs when Blender should stay out of the way.
+Background Blender has no event loop, so ``bpy.app.timers`` never fires; this script drives ``KancaRuntime.tick()`` itself. It is what Kanca Studio's "Start Server" button runs when Blender should stay out of the way.
 
-Background Blender also has no timeline playback: ``bpy.context.screen`` is
-None, so ``is_animation_playing`` is always False and the scene frame never
-moves.  Without help, ``TIME_SYNC`` would report one frozen instant, the Godot
-director would stay on the first shot and the preview would look static.  This
-script therefore hands time to ``blender_api``'s headless clock, which maps
-wall time onto scene seconds (``--no-play`` keeps the old frozen behaviour,
-``--no-loop`` stops at the last frame instead of wrapping).
+Background Blender also has no timeline playback: ``bpy.context.screen`` is None, so ``is_animation_playing`` is always False and the scene frame never moves. Without help, ``TIME_SYNC`` would report one frozen instant, the Godot director would stay on the first shot and the preview would look static. This script therefore hands time to ``blender_api``'s headless clock, which maps
+wall time onto scene seconds (``--no-play`` keeps the old frozen behavior, ``--no-loop`` stops at the last frame instead of wrapping).
 """
 
 from __future__ import annotations
@@ -58,7 +51,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--no-loop",
         action="store_true",
-        help="play once up to frame_end instead of looping the range",
+        help="Play once up to the end frame without looping the range",
     )
     return parser.parse_args(argv)
 

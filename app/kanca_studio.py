@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
-"""Kanca Studio — native desktop control panel for the Kanca bridge.
+"""Kanca Studio - native desktop control panel for the Kanca bridge.
 
-Kanca is not an editor of its own: Blender authors the cutscene and Godot plays
-it.  This app turns that two-process workflow into one window: it starts the
-headless Blender server, launches the Godot preview, runs bakes, and shows the
-live port state and process log.
+Kanca is not an editor on its own: Blender authors the cutscene and Godot plays it. This app turns that two-process workflow into one window: it starts the headless Blender server, launches the Godot preview, runs bakes, and shows the live port state and process log.
 
     python3 app/kanca_studio.py
 
-The look follows Material Design 3 (dark baseline scheme): tonal surfaces,
-pill buttons, status chips, a snackbar for results and a thin progress bar
-while a background job runs.  No extra dependency beyond PySide6.
+The look follows Material Design 3 (dark baseline scheme): tonal surfaces, pill buttons, status chips, a snackbar for results, and a thin progress bar while a background job runs. No extra dependency beyond PySide6.
 """
 
 from __future__ import annotations
@@ -62,7 +57,7 @@ START_SERVER_GUI = ROOT / "demo" / "blender" / "start_live_gui.py"
 BAKE_SCRIPT = ROOT / "demo" / "blender" / "bake_demo.py"
 DEMO_BUILDER = ROOT / "demo" / "blender" / "build_demo_scene.py"
 IMPORT_SCRIPT = ROOT / "demo" / "blender" / "import_model.py"
-APP_ICON = ROOT / "evrak" / "marka" / "kanca-icon.svg"
+APP_ICON = ROOT / "archive" / "brand" / "kanca-icon.svg"
 MODEL_SUFFIXES = {".glb", ".gltf"}
 
 
@@ -82,7 +77,7 @@ C = {
     "outline": "#8e9099",
     "outline_var": "#44474e",
     "on_surface": "#e2e2e9",
-    "on_var": "#c4c6d0",
+    "ten_exists": "#c4c6d0",
     "primary": "#aac7ff",
     "primary_hover": "#bcd2ff",
     "on_primary": "#0a305f",
@@ -130,7 +125,7 @@ QLineEdit:hover { background: @highest@; }
 QLineEdit:focus { border-bottom: 2px solid @primary@; }
 
 QPushButton {
-    border: 2px solid transparent; border-radius: 20px; padding: 0 20px; min-height: 40px;
+border: 2px solid transparent; border-radius: 20px; padding: 0 20px; min-height: 40px;
     font-weight: 600; background: transparent; color: @primary@;
 }
 QPushButton:focus { border: 2px solid @primary@; }
@@ -151,7 +146,6 @@ QPushButton#outlined { border: 1px solid @outline@; color: @primary@; }
 QPushButton#outlined:hover { background: #22304a; }
 QPushButton#outlined:focus { border: 2px solid @primary@; }
 QPushButton#outlined:disabled { border: 1px solid #2f3238; }
-
 QPushButton#danger { border: 1px solid #7a3a35; color: @error@; }
 QPushButton#danger:hover { background: #3a1d1b; }
 QPushButton#danger:focus { border: 2px solid @error@; }
@@ -247,7 +241,7 @@ def icon_button(icon: str, tooltip: str) -> QPushButton:
     widget = QPushButton()
     widget.setObjectName("iconBtn")
     widget.setCursor(Qt.CursorShape.PointingHandCursor)
-    widget.setIcon(material_icon(icon, C["on_var"]))
+    widget.setIcon(material_icon(icon, C["ten_exists"]))
     widget.setIconSize(QSize(22, 22))
     widget.setToolTip(tooltip)
     return widget
@@ -385,7 +379,7 @@ class Snackbar(QLabel):
 
 
 LOG_LINE = re.compile(r"^\[(\w+)\]\s?(.*)$")
-ERROR_WORDS = re.compile(r"error|hata|traceback|exception|bulunamad|başlatılamad|failed", re.I)
+ERROR_WORDS = re.compile(r"error|failed|traceback|exception|could not", re.I)
 
 
 class KancaStudio(QMainWindow):
@@ -440,13 +434,13 @@ class KancaStudio(QMainWindow):
         titles.setSpacing(0)
         title = QLabel("Kanca Studio")
         title.setObjectName("title")
-        subtitle = QLabel("Blender'dan Godot'a canlı cutscene köprüsü")
+        subtitle = QLabel("Live cutscene bridge from Blender to Godot")
         subtitle.setObjectName("subtitle")
         titles.addWidget(title)
         titles.addWidget(subtitle)
-        self.server_status = StatusChip("Sunucu: kapalı", "off")
-        self.godot_status = StatusChip("Godot: kapalı", "off")
-        self.blender_status = StatusChip("Blender: kapalı", "idle")
+        self.server_status = StatusChip("Server: offline", "off")
+        self.godot_status = StatusChip("Godot: closed", "off")
+        self.blender_status = StatusChip("Blender: closed", "idle")
         header.addWidget(logo)
         header.addLayout(titles)
         header.addStretch(1)
@@ -470,12 +464,12 @@ class KancaStudio(QMainWindow):
         left = QVBoxLayout()
         left.setSpacing(16)
 
-        scene_card = Card("Sahne")
+        scene_card = Card("Stage")
         self.scene_edit = QLineEdit(str(DEFAULT_SCENE))
-        self.scene_edit.setPlaceholderText(".blend, .glb ya da .gltf seç — veya pencereye sürükle")
+        self.scene_edit.setPlaceholderText("Choose .blend, .glb, or .gltf - or drag into the window")
         self.scene_edit.textChanged.connect(self._update_controls)
         self.scene_edit.returnPressed.connect(self._scene_edit_committed)
-        browse = icon_button("folder", "Sahne (.blend) ya da model (.glb/.gltf) seç…")
+        browse = icon_button("folder", "Select scene (.blend) or model (.glb/.gltf)…")
         browse.clicked.connect(self._browse_scene)
         scene_row = QHBoxLayout()
         scene_row.setSpacing(6)
@@ -485,18 +479,18 @@ class KancaStudio(QMainWindow):
         scene_holder.setObjectName("field")
         scene_holder.setLayout(scene_row)
         scene_row.setContentsMargins(0, 0, 0, 0)
-        self.scene_field = Field("Sahne (.blend) ya da model (.glb / .gltf)", scene_holder)
+        self.scene_field = Field("Scene (.blend) or model (.glb / .gltf)", scene_holder)
         scene_card.body.addWidget(self.scene_field)
         left.addWidget(scene_card)
 
-        conn_card = Card("Bağlantı")
+        conn_card = Card("Connection")
         self.host_edit = QLineEdit("127.0.0.1")
-        self.host_edit.setToolTip("Canlı sunucunun dinleyeceği adres")
+        self.host_edit.setToolTip("The address that the live server will listen to")
         self.port_spin = PortEdit(7777)
-        self.port_spin.setToolTip("TCP portu (varsayılan 7777)")
+        self.port_spin.setToolTip("TCP port (default 7777)")
         conn_row = QHBoxLayout()
         conn_row.setSpacing(12)
-        conn_row.addWidget(Field("Sunucu", self.host_edit), 3)
+        conn_row.addWidget(Field("Server", self.host_edit), 3)
         conn_row.addWidget(Field("Port", self.port_spin), 2)
         conn_card.body.addLayout(conn_row)
         left.addWidget(conn_card)
@@ -506,12 +500,12 @@ class KancaStudio(QMainWindow):
         top = QHBoxLayout()
         top.setSpacing(10)
         self.start_button = button(
-            "Canlı önizlemeyi başlat", "filled", "play",
-            "Sunucuyu başlatır, port açılınca Godot editöründe canlı sahneyi açar  (Ctrl+Enter)",
+            "Start live preview", "filled", "play",
+            "Starts the server, opens the live scene in Godot editor when the port is opened (Ctrl+Enter)",
         )
         self.start_button.setMinimumHeight(48)
         self.start_button.clicked.connect(self._start_session)
-        self.stop_button = button("Durdur", "danger", "stop", "Sunucuyu ve önizlemeyi durdur; Blender ve Godot editörü açık kalır  (Ctrl+.)")
+        self.stop_button = button("Stop", "danger", "stop", "Stop the server and preview; Blender and Godot editor remain open (Ctrl+.)")
         self.stop_button.setMinimumHeight(48)
         self.stop_button.clicked.connect(self._stop_all)
         top.addWidget(self.start_button, 1)
@@ -521,31 +515,31 @@ class KancaStudio(QMainWindow):
         grid = QGridLayout()
         grid.setSpacing(10)
         self.blender_button = button(
-            "Blender'da düzenle", "tonal", "edit",
-            "Etkileşimli Blender'ı açar; sunucu o pencerenin içinde çalışır  (Ctrl+E)",
+            "Edit in Blender", "tonal", "edit",
+            "Opens interactive Blender; the server runs inside that window (Ctrl+E)",
         )
         self.blender_button.clicked.connect(self._open_blender)
         self.godot_button = button(
-            "Godot önizlemesi", "tonal", "eye", "Sadece Godot önizlemesini açar  (Ctrl+G)"
+            "Godot preview", "tonal", "eye", "Only opens the Godot preview (Ctrl+G)"
         )
         self.godot_button.clicked.connect(self._open_godot)
         self.bake_button = button(
             "Bake (GLB + cutscene.json)", "tonal", "download",
-            "Sahneyi Godot'a gömülecek GLB ve cutscene.json olarak yazar  (Ctrl+B)",
+            "Writes the GLB and cutscene.json that will be buried in Godot to the scene (Ctrl+B)",
         )
         self.bake_button.clicked.connect(self._bake)
         self.open_bake_button = button(
-            "Bake klasörünü aç", "outlined", "folder", "Bake çıktısının klasörünü dosya yöneticisinde aç"
+            "Open the Bake folder", "outlined", "folder", "Open the folder of the Bake output in the file manager"
         )
         self.open_bake_button.clicked.connect(self._open_bake_folder)
         self.editor_button = button(
-            "Godot editörü", "tonal", "code",
-            "Godot editöründe canlı sahneyi açar  (Ctrl+Shift+G)",
+            "Godot editor", "tonal", "code",
+            "Opens the live scene in the Godot editor (Ctrl+Shift+G)",
         )
         self.editor_button.clicked.connect(self._open_godot_editor)
         self.project_button = button(
-            "Proje klasörünü aç", "outlined", "folder",
-            "Godot projesinin klasörünü dosya yöneticisinde açar",
+            "Open the project folder", "outlined", "folder",
+            "Opens the Godot project's folder in the file manager",
         )
         self.project_button.clicked.connect(self._open_project_folder)
         grid.addWidget(self.blender_button, 0, 0)
@@ -556,19 +550,19 @@ class KancaStudio(QMainWindow):
         grid.addWidget(self.project_button, 2, 1)
         session_card.body.addLayout(grid)
 
-        prep = QLabel("Sahne hazırla")
+        prep = QLabel("Prepare the stage")
         prep.setObjectName("fieldLabel")
         session_card.body.addWidget(prep)
         prep_row = QHBoxLayout()
         prep_row.setSpacing(10)
         self.demo_button = button(
             "Demo sahnesi", "outlined", "build",
-            "Prosedürel demo sahnesini yeniden üretir ve seçer; başka dosyalara dokunmaz",
+            "Reproduces and selects the procedural demo scene; does not touch other files",
         )
         self.demo_button.clicked.connect(self._build_demo)
         self.import_button = button(
-            "Model içe aktar…", "outlined", "upload",
-            "Bir glTF/GLB modelini kameralı, kesmeli bir sahneye çevirir ve seçer",
+            "Import model…", "outlined", "upload",
+            "Converts and selects a glTF/GLB model into a scene with camera and clipping",
         )
         self.import_button.clicked.connect(self._import_model)
         prep_row.addWidget(self.demo_button)
@@ -577,7 +571,7 @@ class KancaStudio(QMainWindow):
         session_card.body.addLayout(prep_row)
 
         hint = QLabel(
-            "Tek tık: sunucu → Godot editörü. Blender'da düzenlemek için “Blender'da düzenle”, "
+            "One click: server → Godot editor. To edit in Blender, 'Edit in Blender', "
             "N paneli → Kanca → Start Live Sync."
         )
         hint.setObjectName("hint")
@@ -590,10 +584,10 @@ class KancaStudio(QMainWindow):
         root.addLayout(body)
 
         # Log.
-        log_card = Card("Günlük")
-        copy_button = icon_button("copy", "Günlüğü panoya kopyala")
+        log_card = Card("Daily")
+        copy_button = icon_button("copy", "Copy the diary to the board")
         copy_button.clicked.connect(self._copy_log)
-        clear_button = icon_button("delete", "Günlüğü temizle")
+        clear_button = icon_button("delete", "Clear the diary")
         clear_button.clicked.connect(lambda: self.log_view.clear())
         # Title row: reuse the card's heading, put the tools beside it.
         heading = log_card.body.itemAt(0).widget()
@@ -612,7 +606,7 @@ class KancaStudio(QMainWindow):
         mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         mono.setPointSize(10)
         self.log_view.setFont(mono)
-        self.log_view.setPlaceholderText("Süreç çıktıları burada görünür.")
+        self.log_view.setPlaceholderText("Process outputs are visible here.")
         log_card.body.addWidget(self.log_view, 1)
         root.addWidget(log_card, 1)
 
@@ -659,7 +653,7 @@ class KancaStudio(QMainWindow):
         match = LOG_LINE.match(message)
         role, text = (match.group(1), match.group(2)) if match else ("app", message)
         role_color = ROLE_COLORS.get(role, ROLE_COLORS["app"])
-        text_color = C["error"] if ERROR_WORDS.search(text) else C["on_var"]
+        text_color = C["error"] if ERROR_WORDS.search(text) else C["ten_exists"]
         self.log_view.append(
             f'<span style="color:{role_color}; font-weight:600">[{html.escape(role)}]</span> '
             f'<span style="color:{text_color}">{html.escape(text)}</span>'
@@ -669,7 +663,7 @@ class KancaStudio(QMainWindow):
 
     def _copy_log(self) -> None:
         QApplication.clipboard().setText(self.log_view.toPlainText())
-        self.snackbar.show_message("Günlük panoya kopyalandı")
+        self.snackbar.show_message("Copied to clipboard")
 
     def _running(self, role: str) -> bool:
         pid = self._detached.get(role)
@@ -685,11 +679,11 @@ class KancaStudio(QMainWindow):
     def _spawn_detached(self, role: str, program: str, args: list[str]) -> bool:
         """Start an app that holds the user's unsaved work.
 
-        It is not our child, so neither "Durdur" nor closing Studio takes it down.
-        Its output does not reach the log.
+It is not our child, so neither "Stop" nor closing Studio takes it down.
+Its output does not reach the log.
         """
         if self._running(role):
-            self.log(f"[{role}] zaten çalışıyor")
+            self.log(f"[{role}] is already working")
             return False
         if not self._check_paths(role, program):
             return False
@@ -704,7 +698,7 @@ class KancaStudio(QMainWindow):
 
     def _spawn(self, role: str, program: str, args: list[str], on_done=None) -> bool:
         if self._running(role):
-            self.log(f"[{role}] zaten çalışıyor")
+            self.log(f"[{role}] is already working")
             return False
         if not self._check_paths(role, program):
             return False
@@ -728,25 +722,25 @@ class KancaStudio(QMainWindow):
         return True
 
     def _process_error(self, role: str, name: str) -> None:
-        self.log(f"[{role}] süreç hatası: {name}")
+        self.log(f"[{role}] process error: {name}")
         if name == "FailedToStart":
-            self.snackbar.show_message(f"{role}: program başlatılamadı — günlüğe bak", error=True)
+            self.snackbar.show_message(f"{role}: the program could not be started - check the log", error=True)
         self._update_controls()
 
     def _check_paths(self, role: str, program: str) -> bool:
         if role in {"server", "blender", "bake"} and not Path(self.scene_edit.text()).exists():
-            self.log(f"[{role}] sahne bulunamadı: {self.scene_edit.text()}")
-            self.snackbar.show_message("Sahne dosyası bulunamadı", error=True)
+            self.log(f"[{role}] scene not found: {self.scene_edit.text()}")
+            self.snackbar.show_message("Stage file not found", error=True)
             return False
         if role in {"godot", "editor"} and not GODOT_PROJECT.exists():
-            self.log(f"[{role}] proje bulunamadı: {GODOT_PROJECT}")
-            self.snackbar.show_message("Godot projesi bulunamadı", error=True)
+            self.log(f"[{role}] project not found: {GODOT_PROJECT}")
+            self.snackbar.show_message("Godot project not found", error=True)
             return False
         # QProcess reports "Failed to start" via errorOccurred; this just warns
         # early when the executable is obviously missing from PATH.
         if shutil.which(program) is None:
-            self.log(f"[{role}] '{program}' PATH içinde bulunamadı")
-            self.snackbar.show_message(f"'{program}' PATH içinde bulunamadı", error=True)
+            self.log(f"[{role}] '{program}'Not found in PATH")
+            self.snackbar.show_message(f"'{program}'Not found in PATH", error=True)
             return False
         return True
 
@@ -759,7 +753,7 @@ class KancaStudio(QMainWindow):
                 self.log(f"[{role}] {line}")
 
     def _finished(self, role: str, code: int) -> None:
-        self.log(f"[{role}] çıktı (kod {code})")
+        self.log(f"[{role}] output (code {code})")
         callback = self._on_done.pop(role, None)
         if callback is not None:
             callback(code)
@@ -774,15 +768,15 @@ class KancaStudio(QMainWindow):
             self.scene_field.set_helper("")
         elif scene.is_file() and scene.suffix.lower() in MODEL_SUFFIXES:
             self.scene_field.set_helper(
-                "Bu bir model dosyası — sahneye çevirmek için Enter'a bas.", error=True
+                "This is a model file - press Enter to convert it to a scene.", error=True
             )
         elif scene_ok:
             size = scene.stat().st_size / 1024
-            self.scene_field.set_helper(f"Hazır · {size:,.0f} KB")
+            self.scene_field.set_helper(f"Ready · {size:,.0f} KB")
         else:
             self.scene_field.set_helper(
-                "Dosya bulunamadı — klasör düğmesiyle bir .blend/.glb seç, pencereye sürükle "
-                "ya da “Demo sahnesi” ile üret.",
+                "File not found - select a .blend/.glb with the folder button, drag it to the window "
+                "or produce with the 'Demo scene'.",
                 error=True,
             )
 
@@ -793,7 +787,7 @@ class KancaStudio(QMainWindow):
         any_running = any(self._running(role) for role in self.processes) or self._pending_godot
 
         self.start_button.setEnabled(scene_ok and not session_up)
-        self.start_button.setText("Oturum çalışıyor" if session_up else "Canlı önizlemeyi başlat")
+        self.start_button.setText("The session is running" if session_up else "Start live preview")
         self.stop_button.setEnabled(any_running)
         self.blender_button.setEnabled(scene_ok and not blender_up)
         self.godot_button.setEnabled(not godot_up)
@@ -818,10 +812,10 @@ class KancaStudio(QMainWindow):
         self._save_settings()
         scene = Path(self.scene_edit.text())
         if not scene.exists():
-            self.log(f"[server] sahne bulunamadı: {scene} — “Demo sahnesi” ile üret")
+            self.log(f"[server] scene not found: {scene} - Produce with the “demo scene”")
             return
         if not self._start_server():
-            self.log("[server] sunucu başlatılamadı; Godot açılmadı")
+            self.log("[server] the server could not be started; Godot did not open")
             return
         self._pending_godot = True
         self._wait_ticks = 0
@@ -832,11 +826,11 @@ class KancaStudio(QMainWindow):
         host = self.host_edit.text().strip() or "127.0.0.1"
         if self._port_open(host, self.port_spin.value()):
             self.log(
-                f"[server] port {self.port_spin.value()} zaten dinliyor; headless sunucu "
-                "başlatılmadı. Düzenleyerek çalışmak için 'Blender'ı aç (düzenleme)' kullan."
+                f"[server] port {self.port_spin.value()} already listening; headless server "
+                "not started. To work by editing, use 'Open Blender (edit)'."
             )
             self.snackbar.show_message(
-                f"Port {self.port_spin.value()} zaten kullanımda — başka bir oturum açık olabilir",
+                f"Port {self.port_spin.value()} already in use - another session may be open",
                 error=True,
             )
             return False
@@ -856,10 +850,10 @@ class KancaStudio(QMainWindow):
         )
 
     def _open_blender(self) -> None:
-        """Etkileşimli Blender'ı açar ve canlı sunucuyu İÇİNDE başlatır.
+        """Opens interactive Blender and launches the live server INSIDE.
 
-        Headless sunucu (''Canlı önizlemeyi başlat'') düzenlenemez; düzenleyerek
-        çalışmak için sunucunun sanatçının penceresinde açılması gerekir.
+        The headless server (''Start Live Preview'') cannot be edited; to work by editing,
+        the server needs to be opened in the artist's window.
         """
         if not self.blender_button.isEnabled():
             return
@@ -867,17 +861,17 @@ class KancaStudio(QMainWindow):
         host = self.host_edit.text().strip() or "127.0.0.1"
         port = self.port_spin.value()
 
-        # Headless onizleme ayni portu tutuyorsa durdur: iki sunucu ayni portu
+        # If Headless preview holds the same port, stop: two servers same port
         # kullanamaz ve Godot yanlis sunucuya baglanir (duzenlemeler yansimaz).
         server = self.processes.get("server")
         if server is not None and server.state() != QProcess.ProcessState.NotRunning:
-            self.log("[blender] headless sunucu durduruluyor (düzenleme penceresi aynı portu kullanacak)")
+            self.log("[blender] headless server is stopping (the edit window will use the same port)")
             server.terminate()
             if not server.waitForFinished(3000):
                 server.kill()
                 server.waitForFinished(2000)
         elif self._port_open(host, port):
-            self.log(f"[blender] uyarı: port {port} başka bir süreçte dinliyor; sunucu başlamayabilir")
+            self.log(f"[blender] warning: port {port} listening in another process; the server may not start")
 
         blender = self.settings.value("blender", "blender", str)
         ok = self._spawn_detached(
@@ -895,8 +889,8 @@ class KancaStudio(QMainWindow):
         if not ok:
             return
         self.log(
-            "[blender] canlı düzenleme: sunucu bu pencerede başlıyor (port %d); "
-            "Godot portu dinleyince açılacak" % self.port_spin.value()
+            "[blender] live editing: the server starts in this window (port %d); "
+            "Godot port will open when listened to" % self.port_spin.value()
         )
         self._pending_godot = True
         self._wait_ticks = 0
@@ -927,9 +921,9 @@ class KancaStudio(QMainWindow):
 
         def done(code: int) -> None:
             if code == 0:
-                self.snackbar.show_message(f"Bake tamam — çıktı: {DEFAULT_BAKE}")
+                self.snackbar.show_message(f"Alright then - it's out: {DEFAULT_BAKE}")
             else:
-                self.snackbar.show_message(f"Bake başarısız (kod {code}) — günlüğe bak", error=True)
+                self.snackbar.show_message(f"Bake failed (code {code}) - check the diary", error=True)
 
         self._spawn(
             "bake",
@@ -943,7 +937,7 @@ class KancaStudio(QMainWindow):
         )
 
     def _open_godot_editor(self) -> None:
-        """Godot projesini editörde aç ("Godot önizlemesi" oyunu çalıştırır)."""
+        """Open the Godot project in the editor (runs the 'Godot preview' game)."""
         self._save_settings()
         godot = self.settings.value("godot", "godot", str)
         if self._running("editor"):
@@ -981,9 +975,9 @@ class KancaStudio(QMainWindow):
             if code == 0:
                 self.scene_edit.setText(str(scene))
                 self._save_settings()
-                self.snackbar.show_message("Demo sahnesi hazır — “Canlı önizlemeyi başlat”a basabilirsin")
+                self.snackbar.show_message("The demo scene is ready - you can press 'Start live preview'")
             else:
-                self.snackbar.show_message(f"Demo sahnesi üretilemedi (kod {code})", error=True)
+                self.snackbar.show_message(f"Demo scene could not be generated (code {code})", error=True)
 
         self._spawn(
             "demo",
@@ -1000,7 +994,7 @@ class KancaStudio(QMainWindow):
         """Wrap a glTF/GLB into a Kanca scene (model + sun + 3 cameras + cuts)."""
         start = self.settings.value("model_dir", str(Path.home()), str)
         path, _ = QFileDialog.getOpenFileName(
-            self, "glTF / GLB modeli seç", start, "glTF (*.glb *.gltf)"
+            self, "Select glTF / GLB model", start, "glTF (*.glb *.gltf)"
         )
         if not path:
             return
@@ -1009,7 +1003,7 @@ class KancaStudio(QMainWindow):
 
     def _import_path(self, path: str) -> None:
         if self._running("import"):
-            self.snackbar.show_message("Bir model zaten içe aktarılıyor", error=True)
+            self.snackbar.show_message("A model is already being imported", error=True)
             return
         # Some extractors write Windows-style paths as the literal file name
         # (backslashes included); keep only the last component for the scene.
@@ -1022,11 +1016,11 @@ class KancaStudio(QMainWindow):
                 self.scene_edit.setText(str(out))
                 self._save_settings()
                 self.snackbar.show_message(
-                    f"{out.stem} sahneye çevrildi — şimdi “Canlı önizlemeyi başlat”"
+                    f"{out.stem} turned into a stage - now “Start live preview”"
                 )
             else:
                 self.snackbar.show_message(
-                    f"Model içe aktarılamadı (kod {code}) — günlüğe bak", error=True
+                    f"Model could not be imported (code {code}) - check the diary", error=True
                 )
 
         self._spawn(
@@ -1046,7 +1040,7 @@ class KancaStudio(QMainWindow):
             process = self.processes[role]
             if process.state() == QProcess.ProcessState.NotRunning:
                 continue
-            self.log(f"[{role}] durduruluyor")
+            self.log(f"[{role}] stopping")
             process.terminate()
             if not process.waitForFinished(3000):
                 process.kill()
@@ -1058,17 +1052,17 @@ class KancaStudio(QMainWindow):
     def _refresh_status(self) -> None:
         server_up = self._port_open(self.host_edit.text().strip() or "127.0.0.1", self.port_spin.value())
         self.server_status.set_state(
-            "Sunucu: dinliyor" if server_up else "Sunucu: kapalı", "on" if server_up else "off"
+            "Server: listening" if server_up else "Server: offline", "on" if server_up else "off"
         )
 
         godot_up = self._running("godot")
         self.godot_status.set_state(
-            "Godot: çalışıyor" if godot_up else "Godot: kapalı", "on" if godot_up else "off"
+            "Godot: running" if godot_up else "Godot: closed", "on" if godot_up else "off"
         )
 
         blender_up = self._running("blender")
         self.blender_status.set_state(
-            "Blender: açık" if blender_up else "Blender: kapalı", "on" if blender_up else "idle"
+            "Blender: open" if blender_up else "Blender: closed", "on" if blender_up else "idle"
         )
 
         if self._pending_godot:
@@ -1079,7 +1073,7 @@ class KancaStudio(QMainWindow):
                 self._wait_ticks += 1
                 if self._wait_ticks > 20:
                     self._pending_godot = False
-                    self.log("[editor] sunucu 20 s içinde açılmadı; editör yine de açılıyor")
+                    self.log("[editor] the server did not open within 20 seconds; the editor is opening anyway")
                     self._open_godot_editor()
         self._update_controls()
 
@@ -1095,9 +1089,9 @@ class KancaStudio(QMainWindow):
         start = self.settings.value("browse_dir", str(ROOT / "demo" / "blender"), str)
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Sahne ya da model seç",
+            "Choose a scene or model",
             start,
-            "Sahne veya model (*.blend *.glb *.gltf);;Blender (*.blend);;glTF (*.glb *.gltf);;Tümü (*)",
+            "Scene or model (*.blend *.glb *.gltf);;Blender (*.blend);;glTF (*.glb *.gltf);;All (*)",
         )
         if path:
             self.settings.setValue("browse_dir", str(Path(path).parent))
@@ -1113,7 +1107,7 @@ class KancaStudio(QMainWindow):
             self._save_settings()
         else:
             self.snackbar.show_message(
-                f"Desteklenmeyen dosya: {Path(path).name} — .blend, .glb ya da .gltf seç", error=True
+                f"Unsupported file: {Path(path).name} - Choose .blend, .glb, or .gltf", error=True
             )
 
     def _scene_edit_committed(self) -> None:

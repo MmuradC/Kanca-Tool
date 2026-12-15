@@ -325,28 +325,28 @@ func _build_hud() -> void:
 
 	_lod_check = CheckBox.new()
 	_lod_check.text = "Mesh LOD (L)"
-	_lod_check.tooltip_text = "Uzaklığa göre LOD0/1/2 geçişini aç/kapat"
+	_lod_check.tooltip_text = "Enable or disable distance-based LOD0/1/2 transitions"
 	lod_row.add_child(_lod_check)
 
 	_lod_mode = OptionButton.new()
-	_lod_mode.tooltip_text = "Seviyeyi sabitle (K ile sırayla değiştir)"
-	_lod_mode.add_item("Otomatik", 0)
-	_lod_mode.add_item("LOD0 sabit", 1)
-	_lod_mode.add_item("LOD1 sabit", 2)
-	_lod_mode.add_item("LOD2 sabit", 3)
+	_lod_mode.tooltip_text = "Lock the level (cycle with K)"
+	_lod_mode.add_item("Auto", 0)
+	_lod_mode.add_item("Fixed LOD0", 1)
+	_lod_mode.add_item("Fixed LOD1", 2)
+	_lod_mode.add_item("Fixed LOD2", 3)
 	lod_row.add_child(_lod_mode)
 
 	_lod_tint_check = CheckBox.new()
-	_lod_tint_check.text = "Renkli (V)"
-	_lod_tint_check.tooltip_text = "LOD1 sarı, LOD2 kırmızı boyanır"
+	_lod_tint_check.text = "Tinted (V)"
+	_lod_tint_check.tooltip_text = "LOD1 is tinted yellow, LOD2 red"
 	lod_row.add_child(_lod_tint_check)
 
 	_review_check = CheckBox.new()
-	_review_check.text = "Serbest bakış (C)"
+	_review_check.text = "Free look (C)"
 	column.add_child(_review_check)
 
 	var hint := Label.new()
-	hint.text = "sol tık: döndür  ·  sağ/Shift+sol: kaydır  ·  tekerlek: yakınlaş  ·  F: sıfırla\nL: LOD aç/kapa  ·  K: seviye modu  ·  V: LOD renkleri"
+	hint.text = "left click: orbit  ·  right/Shift+left: pan  ·  wheel: zoom  ·  F: reset\nL: toggle LOD  ·  K: level mode  ·  V: LOD tint"
 	hint.add_theme_font_size_override("font_size", 11)
 	hint.add_theme_color_override("font_color", Color(0.55, 0.59, 0.67))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -490,7 +490,7 @@ func _on_lod_mode_selected(index: int) -> void:
 
 func _lod_state_text(stats: Dictionary) -> String:
 	if not bool(stats.get("lod_enabled", false)):
-		return "kapalı"
+		return "off"
 	var forced := int(stats.get("lod_force", -1))
 	return "otomatik" if forced < 0 else "LOD%d sabit" % forced
 

@@ -1,24 +1,24 @@
-# Üçüncü Taraf Lisansları
+# Third Party Licenses
 
-Kanca'nın kendi kodu MIT lisansı altındadır (bkz. `LICENSE`). Aşağıdaki bileşenler ve varlıklar kendi lisanslarına tabidir.
+Kanca's own code is under the MIT license (see `LICENSE`). The following components and assets are subject to their own licenses.
 
-## Planlanan / değerlendirilen bileşenler
+## Planned/evaluated components
 
-| Bileşen | Lisans | Durum | Not |
+| Component | License | Status | Note |
 |---|---|---|---|
-| alien-life / GPU Cloth Simulation | MIT | Gelecek çalışma | Godot 4.5+, Vulkan compute; entegre edilirse `third_party/gpu_cloth/` altında, lisans metniyle birlikte |
-| Kenney / Quaternius varlıkları | CC0 | Demo | Commit edilebilir; kaynak ve sürüm `demo/ASSETS.md` içinde |
-| Mixamo animasyonları | Adobe koşulları | Yalnızca yerel demo videosu | Yeniden dağıtılmaz, repoya commit edilmez |
+| alien-life / GPU Cloth Simulation | MIT | Future work | Godot 4.5+, Vulkan compute; if integrated, under `third_party/gpu_cloth/`, with license text |
+| Kenney / Quaternius assets | CC0 | Demo | It can be committed; source and version in `demo/ASSETS.md` |
+| Mixamo animations | Adobe terms | Local demo video only | Not redistributed, not committed to repo |
 
-## Kural
+## Rule
 
-- Yeni bir üçüncü taraf bileşen eklenmeden önce lisansı bu dosyaya işlenir.
-- MIT/BSD/Apache-2.0 uyumlu lisanslar tercih edilir.
-- Lisansı belirsiz varlıklar repoya eklenmez.
+- Before adding a new third-party component, its license is processed into this file.
+- MIT/BSD/Apache-2.0 compatible licenses are preferred.
+- Assets with uncertain licenses are not added to the repo.
 
-## Demo varlıkları
+## Demo assets
 
-- **F-16 Fighting Falcon** — Sketchfab, yazar *idan kuzi* (doğrulanmalı) — **CC BY 4.0**
+- **F-16 Fighting Falcon** - Sketchfab, author *idan kuzi* (verified) - **CC BY 4.0**
   https://sketchfab.com/3d-models/f-16-fighting-falcon-29a221830f434c0282bd1e2d972da99c
-  IGES/CAD kaynağından üçgenlenip Decimate ile iki iz için türetildi; ayrıntı:
+  Triangulated from IGES/CAD source and derived for two traces with Decimate; detail:
   `demo/godot_project/assets/aircraft/SOURCE.md`

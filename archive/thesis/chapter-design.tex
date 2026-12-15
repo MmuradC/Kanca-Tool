@@ -1,0 +1,271 @@
+% ---------------------------------------------------------------------------
+% 3. Requirements and Architectural Design
+% ---------------------------------------------------------------------------
+
+\chapter{Requirements and Architectural Design}
+\label{ch:tasarim}
+
+The second chapter has shown that existing tools do not combine liveliness and temporal fidelity in the same protocol. This chapter defines the requirements of the architecture that fills that gap and discusses the design decisions along with their alternatives. The goal is for each part of the implementation in the fourth chapter to be linked first to a requirement and then to a design decision.
+
+\section{Actors and Use Cases}
+\label{sec:senaryolar}
+
+The system is used by three actors. **Artist** sets up the scene and camera movements in Blender; wants to see the result within the game. **Developer** writes the game code on the Godot side; does not want live synchronization to touch their nodes and scripts. **Technical director** (in small studios usually the same person as the artist and developer), versions and delivers the bake output. The design of Kanca assumes that these three roles can work on the same machine at the same time.
+
+Five use scenarios have been defined:
+
+\begin{enumerate}
+  \item \textbf{S1 --- Live edit:} The artist moves an object or
+        changes the mesh; change without reloading the Godot scene
+        It seems.
+  \item \textbf{S2 --- Timing:} The artist plays the animation, a camera
+        moves the cut or shortens the NLA strip; In Godot in the same frame
+        The correct camera activates.
+  \item \textbf{S3 --- Zoom out:} The inspection camera zooms away from an object;
+        The client requests a lower level according to the size of the object on the screen and the band
+        reduces its width.
+  \item \textbf{S4 --- Bake:} The technical director performs the scene with a single command to GLB and side
+        Exports to file; Scene imported in Godot is the same crop
+        It plays with timing.
+  \item \textbf{S5 --- Disconnection:} The server or client restarts; when the connection is re-established, the scene returns to the correct state without duplicate nodes.
+\end{enumerate}
+
+Each scenario directly tests at least one of the following requirements. S1 and S2 represent the main claim of the thesis; S3 represents scalability; S4 the hybrid output; S5 represents resilience.
+
+\section{Requirements}
+\label{sec:gereksinimler}
+
+Requirements are divided into functional (R) and non-functional (N). Functional requirements define \emph{what} the system will do, non-functional ones define \emph{at what quality} it will do it.
+
+\subsection{Functional requirements}
+\label{sec:islevsel-gereksinimler}
+
+\begin{enumerate}
+  \item \textbf{R1 --- Initial full state:} When the connection is established, the client receives all nodes, materials, lights, cameras, clips, and the clipping list from the server.
+  \item \textbf{R2 --- Incremental update:} Subsequent updates only carry the nodes and properties that have changed; reapplying the same revision does not alter the scene (idempotent).
+  \item \textbf{R3 --- Stable identity:} Each node carries a \texttt{kanca\_id} that does not change between sessions; the client maps this identity to \texttt{NodePath} and does not recreate the node.
+  \item \textbf{R4 --- Animation:} Clips are sent once, sampled at the scene FPS; the client plays the clip locally and
+Aligns with \texttt{TIME\_SYNC}.
+  \item \textbf{R5 --- Cut timing:} The cut list carries the frame, second, camera ID, and name; the client activates the correct camera at the correct frame.
+  \item \textbf{R6 --- LOD:} The client requests a lower level based on screen-space size; the server produces the requested variant, if it cannot, it returns an empty response.
+  \item \textbf{R7 --- Bake:} The system produces GLB and \texttt{cutscene.json} from the same scene model as the live path; Godot import sets up the cut list.
+  \item \textbf{R8 --- Reconnection:} The client reports the last seen generation; if the server generation does not match, it sends the full state, if it matches, it only sends the difference.
+  \item \textbf{R9 --- Fault tolerance:} A broken frame, unknown opcode, or invalid payload does not drop the connection; the client reports the error and the stream continues.
+  \item \textbf{R10 --- Testability:} Implementations of the protocol in two languages are tested at the byte level with the same golden vectors.
+\end{enumerate}
+
+\subsection{Non-functional requirements}
+\label{sec:islevsel-olmayan}
+
+\begin{enumerate}
+  \item \textbf{N1 --- Delay:} Visible result with editing in loopback
+        The delay between p95 is below $100$\,ms.
+  \item \textbf{N2 --- Bandwidth:} Delta flow in a 100-node scene,
+        Produces at least three times fewer bytes than a full snapshot.
+  \item \textbf{N3 --- Scale:} System 1000 nodes and about one million
+        The triangle processes the scene without collapsing.
+  \item \textbf{N4 --- Stability:} Memory during 30 minutes of continuous operation
+        the increase remains below $50$,MB; there is no node leakage.
+  \item \textbf{N5 --- Portability:} Blender 5.2 LTS and Godot 4.7
+        runs on; operating system dependency only processes
+        under its management.
+  \item \textbf{N6 --- Maintenance:} All \texttt{bpy} access is on a single adapter, independent of the protocol codec engine API.
+  \item \textbf{N7 --- Observability:} Measurement data is generated not from the HUD, but from the protocol event log; each message carries a sequence number and timestamp.
+  \item \textbf{N8 --- License:} Code is MIT licensed, demo assets are CC0 licensed; no third-party assets are used.
+\end{enumerate}
+
+Table~\ref{tab:izlenebilirlik} links the requirements to the research questions and implementation modules. No cells are left empty; a requirement is not considered covered unless it is known which question it serves and in which module it is addressed.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    Requirement & Research Question & Implementation \\
+    \midrule
+    R1, R8 & ARQ1 & \texttt{server.py}, \texttt{kanca\_runtime.gd} \\
+    R2, R3 & ARQ2 & \texttt{dirty.py}, \texttt{registry.gd}, \texttt{applier.gd} \\
+    R4, R5 & ARQ1 & \texttt{anim.py}, \texttt{shots.py}, \texttt{director.gd} \\
+    R6 & ARQ3 & \texttt{lod.py}, \texttt{lod\_manager.gd} \\
+    R7 & ARQ1 & \texttt{bake.py}, \texttt{bake\_post\_import.gd} \\
+    R9, R10 & ARQ2 & \texttt{protocol.py}, \texttt{protocol.gd}, \texttt{tests/} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Requirement--research question--module traceability.}
+  \label{tab:izlenebilirlik}
+\end{table}
+
+\section{Architectural overview}
+\label{sec:mimari-tasarim}
+
+Kanca consists of two separate operating system processes: Blender (server) and Godot (client). There is no shared memory between the processes; the only communication channel is the TCP socket. This choice allows the two applications to operate with different sets of versions and plugins and ensures that one remains operational if the other crashes. The architecture has four layers (Figure~\ref{fig:mimari}):
+
+\begin{enumerate}
+  \item \textbf{Blender plugin:} contaminated with depsgraph callbacks
+        marks nodes, connects at 30\, Hz, serializes, and broadcasts.
+  \item \textbf{Wire protocol:} length-prefix binary frames, node
+        revision, ACK, priority classes, and time synchronization per head.
+  \item \textbf{Godot client:} manages the connection; incoming data is available
+        applies to nodes; plays clips and cuts; LOD requests
+        produces.
+  \item \textbf{Bake path:} the same scene model in headless Blender, GLB, and
+        writes to the side file; Godot import sets the cutlist list.
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{05-architecture.png}
+  \caption{Kanca's two-phase architecture. Left: Blender plugin and thread model. Middle: wire protocol frame structure, reliability rule, and flow classes. Right: Godot runtime components.}
+  \label{fig:mimari}
+\end{figure}
+
+There are four principles of the design. First, \emph{single scene model}: both live path and bake path use the same instantaneous snapshot, clips, and cutting functions; the only difference is the mode of transport. Second, \emph{main thread rule}: \texttt{bpy} is only called in the main thread; network work is left to separate threads. Third, \emph{idempotent implementation}: receiving the same message twice does not corrupt the scene; this is a prerequisite for ACK-based retransmission. Fourth, \emph{visible error}: unknown opcode or corrupted payload is not silently swallowed; \texttt{ERROR} generates a message and a log entry.
+
+\section{Scene data model}
+\label{sec:veri-modeli}
+
+The scene model is a common representation of nodes and time data. A node carries the following fields: stable identity (\texttt{node\_id}), type (mesh, light, camera, empty), local transformation (position, rotation, scale), parent identity, and type-specific payload. A separate revision is kept per type; thus, when the brightness of a light changes, the mesh revision does not increase.
+
+Identity does not rely on the object name or pointer address in Blender. A name change should not break the identity, and two objects with the same name should not collide. Therefore, identity is an integer generated with a CRC32 based on the name when the object is first seen, 32-bit, and stored as an object-specific feature. Even if the name changes later, the value is preserved; CRC32 collisions are deterministically resolved with a salt. On the client side, \texttt{KancaRegistry} maps this integer to a \texttt{NodePath}; if there is no mapping, a node is created, and if there is, it is updated in place.
+
+Time data comes in two types. A \textbf{clip} carries the channels of one or more nodes as timestamps and values sampled at the scene FPS; its content is stamped with a summary, and the same summary is not sent again. A \textbf{cut list} consists of cut records in ascending order; each record contains the frame number, time in seconds, camera ID, and name. The list is sent exactly once; when it changes, the new list replaces the old one. The client scans the list by time using a binary search.
+
+The session ID (\texttt{generation}) is a counter that increases with each server startup. The client reports the last generation it saw in \texttt{HELLO}. If the generation is the same, the server sends only the differences that have not been ACKed; if it is different, \texttt{SCENE\_RESET} invalidates the previous scene and publishes the full state. This rule removes reconnecting from being a separate branch of the protocol.
+
+\section{Tele protocol design}
+\label{sec:protokol-tasarim}
+
+\subsection{Framing}
+\label{sec:cerceve-tasarim}
+
+The protocol uses little-endian binary frames over TCP. Each frame consists of four fields: \texttt{u32 length}, \texttt{u16 opcode}, \texttt{u32 seq}, and \texttt{length - 6} bytes of payload. The length field also counts the opcode and seq; the receiver can separate the entire frame in a single read. The payload upper limit is 16 MiB; this limit prevents a corrupted length field from consuming memory. The sequence number is for diagnostics and logging; reliability relies on the revision/ACK mechanism, not the sequence number.
+
+Binary form offers fewer bytes and more predictable encoding cost compared to JSON. Numerical arrays (position, normal, index) bloat and lose floating-point precision when converted to text in JSON. However, the JSON codec is included in the stretch scope as a useful comparison point for debugging.
+
+\subsection{Opcodes and message classes}
+\label{sec:opcode}
+
+Opcodes are divided into three functional groups (Table~\ref{tab:opcode}). Grouping is not just a layout matter; it also determines the priority classes of printer queues. The Control class is prioritized; the bulk class operates in a limited queue, and dropped frames are compensated through ACK-based reproduction.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    Class & Opcodes & Function \\
+    \midrule
+    Handshake & HELLO, HELLO_ACK, WELCOME, SCENE_RESET &
+      Version, generation, and initial state \\
+    Scene & NODE_UPSERT, NODE_REMOVE, TRANSFORM, MESH_REPLACE,
+      LIGHT, CAMERA, MATERIAL & Node and property updates \\
+    Time & SHOTS, CLIP, TIME_SYNC, PLAYSTATE &
+      Cut list, clips, and playback state \\
+    LOD & LOD_REQUEST, LOD_VARIANT & Client request and variant response \\
+    Control & ACK, ERROR, PING, PONG, BYE &
+      Acknowledgment, error, latency measurement, and closure \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Opcode groups and their functions.}
+  \label{tab:opcode}
+\end{table}
+
+\subsection{Handshake and generation}
+\label{sec:el-sikisma-tasarim}
+
+The connection is established in four steps (Figure~\ref{fig:el-sikisma}). The client
+\texttt{HELLO} reports the version range, the client's UUID, and the last generation it saw. The server \texttt{HELLO\_ACK} returns the version, FPS, and scene name; then if the generation does not match, \texttt{SCENE\_RESET}, followed by \texttt{SHOTS} and \texttt{WELCOME} are sent. In the last step, the full state is broadcast: nodes, meshes, materials, lights, cameras, and clips.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{06-handshake.png}
+  \caption{Message flow during handshake and steady state. Colors indicate message classes; each arrow represents a frame.}
+  \label{fig:el-sikisma}
+\end{figure}
+
+The version negotiation is in the form \texttt{MAJOR.MINOR.PATCH}. A major difference
+rejects the connection; a minor difference is considered backward compatible. Thus,
+Blender and Godot plugins can be updated separately; only in the case of a breaking
+change is a joint upgrade required.
+
+\subsection{Revision, ACK, and merging}
+\label{sec:revizyon-tasarim}
+
+For each node and type pair, the server keeps two values: the last generated revision and
+the last ACKed revision. When a new change arrives, the generated revision
+increases; merging overwrites the unacknowledged revision. During sending,
+the diff is produced not according to the last sent version, but according to the \emph{last ACKed} one. This rule solves three situations with a single mechanism: packet loss, bulk messages dropped under backpressure, and reconnection.
+
+The ACK message carries the node ID, type, and the applied revision. If the client delays the ACK because the payload belongs to a node that has not yet been created, it sends the ACK after applying it. Otherwise, the server would have considered an unimplemented revision as delivered. This detail becomes meaningful along with sequence protection: \texttt{NODE\_UPSERT} always precedes the relevant \texttt{MESH\_REPLACE}.
+
+\subsection{Priority and sequence}
+\label{sec:oncelik-tasarim}
+
+The printer uses two logical queues: control (transform, camera, time, clipping) and bulk (mesh, material, clip). The control queue has a capacity of 2048 frames, and the bulk queue has a capacity of 64 frames. When the control queue is full, the oldest frame is dropped; when the bulk queue is full, the new frame is dropped and the counter increases. A dropped bulk frame is not a permanent loss: since the ACK table holds the last applied revision, the most recent revision is regenerated in the next cycle. Although the two queues are separate, the printer preserves the global input order: a bulk frame cannot pass a control frame that entered the queue before it.
+
+\subsection{Time synchronization}
+\label{sec:zaman-tasarim}
+
+The server broadcasts \texttt{TIME\_SYNC} at 10 Hz: scene time, frame number, playback speed, and playback state. The client sends \texttt{PING} at 1 Hz; \texttt{PONG} round-trip time is monitored with an exponentially weighted moving average. RTT/2 is used as the initial estimate for clock offset; the actual alignment is done according to the scene time in \texttt{TIME\_SYNC}. If the difference is below 40 ms, the base time is smoothly corrected by shifting it by 20\% of the error; if it exceeds, the animation is positioned sharply at the target. The two modes close small deviations without causing visible jumps while preventing the accumulation of large deviations.
+
+\section{LOD design}
+\label{sec:lod-tasarim}
+
+LOD decision is made on the client side. The client calculates the visible radius for each node:
+
+\begin{equation}
+  r_{px} = \frac{r_{w} \cdot H_{vp}}
+                {2 \tan(\mathrm{fov}/2) \cdot d}
+  \label{eq:lod-yaricap}
+\end{equation}
+
+Here, $r_{w}$ is the world-space radius derived from the node's axis-aligned bounding box, $H_{vp}$ is the logical viewport height, and $d$ is the distance between the camera and the node center. There are two reduced levels besides the full mesh (LOD0); the LOD0--LOD1 boundary is 200 px, and the LOD1--LOD2 boundary is 80 px. To prevent flickering, $\pm$\%15 hysteresis is applied at each boundary: the transition to a coarser level occurs below 0.85 times the boundary (170 and 68 px), and the return to a finer level occurs above 1.15 times the boundary (230 and 92 px). Between the two values, the level does not change. After each transition, at least 150 ms is waited; this prevents a storm of requests when the camera moves along a boundary \cite{luebke2003}.
+
+The server produces reduced levels with Decimate (ratio 0.35 for LOD1, 0.12 for LOD2). It is cached per production node, and the cache is cleared when the mesh changes; the client also waits 1 s before requesting the new level. Since reduction can become meaningless for very low polygon meshes, no variants are produced under 256 triangles; an empty \texttt{LOD\_VARIANT} (\texttt{vertex\_count = 0}) is returned to the client. The client interprets this as "no level" and will not request that level again. If the request is not answered within 3 s, the client shows the finer level it has; the same level can later be requested again.
+
+\section{Bake design}
+\label{sec:bake-tasarim}
+
+Baking is not an alternative to the live path, it is a permanent output. The design reuses the snapshot, clip, and cut functions used by the live path; thus no second source of truth is created between the two paths. The output consists of two files: \texttt{scene.glb} (glTF 2.0 binary) and \texttt{cutscene.json} (cut list, clip manifest, node IDs, producer version).
+
+It is intentional that the side file is not embedded into the glTF. Arbitrary data can be written to the \texttt{extras} field of the glTF; however, this makes it harder to validate the file with tools outside the engine and hides schema changes. A separate JSON file is human-readable, versionable, and can be tested independently of glTF. On the Godot side, the \texttt{EditorScenePostImport} script reads this file, sets up the cut list and the director node \cite{godotdocs}.
+
+Bake is aimed to be deterministic: when run twice with the same scene and the same settings, it produces the same node IDs, the same cutting list, and the same clip summaries. Fields that can vary, such as timestamps in the glTF binary output, are excluded; thus, the output can be compared in version control.
+
+\section{Design decisions and alternatives}
+\label{sec:kararlar}
+
+Table~\ref{tab:kararlar} summarizes the seven decisions that form the backbone of the architecture, the evaluated alternatives, and their costs. Each decision corresponds to a module in the fourth chapter; the reason for rejecting alternatives answers the question "why this path?" in the defense.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X X@{}}
+    \toprule
+    Decision & Alternative & Rationale and cost \\
+    \midrule
+    TCP & UDP + application reliability &
+      Order and delivery guarantee ready; extra header overhead can be neglected on loopback \\
+    Binary frame & JSON &
+      Fewer bytes, no sensitivity loss; difficulty in debugging \\
+    Delta + ACK & Full snapshot &
+      Bandwidth gain; cost of protocol complexity and ACK table \\
+    Last ACK base & Last sent base &
+      Prevents silent drift on loss and backpressure; extra state \\
+    Client crawl LOD & Server iter LOD &
+      Visibility information on client; cost of request delay \\
+    Side file & glTF \texttt{extras} &
+      Readability and independent verification; cost of the second file \
+    On-site update & Rebuilding the scene &
+      Game references are preserved; registry complexity \
+    \bottomrule
+  \end{tabularx}
+  \caption{Design decisions, alternatives, and their costs.}
+  \label{tab:kararlar}
+\end{table}
+
+A common characteristic of the decisions is that they prioritize correctness over speed. For example, taking the last sent revision as a base is simpler and faster; however, it produces a permanent deviation in the event of a single lost message. Similarly, a full snapshot eliminates delta complexity; on the other hand, it does not scale as the scene grows. The thesis aims to establish a measurable balance between these two extremes.
+
+\section{Chapter summary}
+\label{sec:tasarim-ozet}
+
+This section has established the design chain extending from five usage scenarios to ten functional and eight non-functional requirements, and from there to a four-layer architecture. The scene data model has been defined with stable identity, per-type revision, and generation concepts; the protocol's framing, handshake, ACK, priority, and time synchronization rules have been set. LOD and bake design have been separated to share the same scene model with the live path. The fourth chapter explains the working implementation of this design, the problems encountered, and the solutions.

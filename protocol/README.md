@@ -1,16 +1,16 @@
-# Kanca Protokolü
+# Kanca Protocol
 
-Bu klasör, Blender ile Godot arasındaki tel protokolünün tek kaynağını tutar.
+This folder holds the single source of the wire protocol between Blender and Godot.
 
-- `schema.json` — opcode'lar, mesaj alanları ve sürüm bilgisi.
-- `golden/` — iki dilin (Python/GDScript) aynı şekilde kodlayıp çözmesi gereken bayt vektörleri.
+- `schema.json` - opcodes, message fields and version information.
+- `golden/` - byte vectors that two languages ​​(Python/GDScript) should encode and decode in the same way.
 
-Şartname taslağı: [`../docs/protocol.md`](../docs/protocol.md).
+Draft specification: [`../docs/protocol.md`](../docs/protocol.md).
 
-## Kural
+## Rule
 
-Protokolde yapılan her değişiklik:
-1. `schema.json` sürümünü artırır,
-2. `docs/protocol.md`'yi günceller,
-3. yeni golden vektör ekler,
-4. hem Python hem GDScript testlerini yeşil bırakır.
+Any changes made to the protocol:
+1. Increases version `schema.json`,
+2. Updates `docs/protocol.md`,
+3. adds new golden vector,
+4. leaves both Python and GDScript tests green.

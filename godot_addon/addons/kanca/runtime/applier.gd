@@ -29,7 +29,7 @@ static var _neutral: StandardMaterial3D
 ## converted too.  That frame is right for meshes but rotates a view node's
 ## local -Z onto Blender's local +Y, i.e. 90 degrees into the sky.  One quarter
 ## turn about local X restores the authored direction (see docs/protocol.md
-## §4.2 "Yönelim").  Verified against Blender: a camera aimed at the origin
+## §4.2 "Orientation").  Verified against Blender: a camera aimed at the origin
 ## arrives pointing straight up without this.
 const VIEW_NODE_FIX := Quaternion(-0.70710678, 0.0, 0.0, 0.70710678)
 

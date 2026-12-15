@@ -1,18 +1,18 @@
-# Testler
+# Tests
 
-Tüm kullanılabilir süitleri çalıştırmak için:
+Run all available suites:
 
 ```bash
 ./tests/smoke.sh
 ```
 
-Blender gerektirmeyen hızlı kontrol:
+Run the quick check that does not require Blender:
 
 ```bash
 ./tests/smoke.sh --quick
 ```
 
-Tek tek çalıştırma örnekleri:
+Individual examples:
 
 ```bash
 python3 tests/protocol/test_roundtrip.py
@@ -22,13 +22,16 @@ python3 tests/bake/check_bake.py
 python3 -m unittest tests/test_release.py -v
 ```
 
-Blender/GDScript testleri:
+Blender and GDScript conformance tests:
 
 ```bash
 blender -b --factory-startup -P tests/blender/smoke.py
 godot --headless --path tests/godot_project --script res://protocol_conformance.gd -- --golden protocol/golden/vectors.json
 ```
 
-Paketleme testi, sürüm dosyası ile eklenti sürümlerinin uyumunu, iki kez üretilen arşivlerin bayt-bayt aynı olduğunu ve arşiv içeriğini doğrular.
+The release test checks that the package version matches both add-on versions,
+that two builds of the same source produce byte-identical archives, and that the
+archives contain the expected files.
 
-Test çıktıları `/tmp/kanca-*.log` dosyalarına yazılır. `tests/smoke.sh` sonunda `passed=N skipped=N failed=0` satırı görünmelidir.
+Test logs are written to `/tmp/kanca-*.log`. `tests/smoke.sh` should end with a
+line containing `passed=N skipped=N failed=0`.

@@ -1,0 +1,338 @@
+\chapter{Evaluation}
+\label{ch:degerlendirme}
+
+This section tests the implementation described in Section~\ref{ch:gercekleme} according to the criteria pre-registered in Section~\ref{sec:hipotez}. First, the measurement setup and statistical method are given, then four experiments and the stability test are provided. At the end of the section, the status of each criterion is compiled in a single table and the validity threats are discussed. Criteria that do not hold or can only be partially tested are reported as such.
+
+\section{Measurement setup}
+\label{sec:duzenek}
+
+All measurements were taken on a single machine on December 10, 2026: Intel Core i9-13900H processor, 31 GiB memory, Linux 7.3.7, Blender 5.3.1, and Godot 4.7.2. The server and client communicate on the same machine via the local loopback interface. This choice removes the effect of the network and makes the portion of the times attributable to the software visible; it also means that the results cannot be generalized to work over a network.
+
+Three scenes were used (Table~\ref{tab:sahneler}).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Scene & Content & Usage Location \\
+    \midrule
+    Procedural & 100 icospheres and one probe object (102 nodes) &
+      E1, stability \\
+    Demo & 18 nodes, 4 cuts, 4-second loop & E2, E4 \\
+    F-16 & 80 thousand triangular aircraft, 4 cameras, 12-second takeoff & E4 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Scenes used in the measurements.}
+  \label{tab:sahneler}
+\end{table}
+
+The E3 experiment was conducted on a separate procedural scene consisting of 20 icospheres with an increased level of detail.
+
+Timestamps are taken from Linux's \texttt{CLOCK\_MONOTONIC} clock. Since this clock is common across the system, the timestamps of server and client processes can be compared without clock synchronization. Because delay distributions are not symmetric, the median, percentiles, and interquartile range (IQR) are given instead of the mean. In E4, the difference between paths is reported with a 95\% confidence interval from 10,000 resampled bootstraps of the median of differences matched by sequence number.
+
+Measurement scripts are in the \texttt{bench/} folder in the repository, and raw data are stored as CSV under \texttt{bench/results/}. The experiment numbers of the scripts themselves differ from the numbers in this section; the matching is provided in Table~\ref{tab:betikler}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Experiment & Question & Script \\
+    \midrule
+    E1 & Delay and bandwidth (ARQ2) &
+      \texttt{harness} e1, e3 \\
+    E2 & Live/bake convergence and cut timing (ARQ1) &
+      \texttt{harness} e2 \\
+    E3 & LOD gain (ARQ3) & \texttt{harness} e5 \\
+    E4 & Comparison with alternative transmission paths (ARQ2) &
+      \texttt{compare} \\
+    --- & Long-term stability & \texttt{harness} e4 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Experiments and their corresponding measurement scripts.}
+  \label{tab:betikler}
+\end{table}
+
+\section{E1: Delay and bandwidth}
+\label{sec:e1}
+
+\subsection{Delay}
+
+The server moves a probe object at 20 Hz in a scene with 102 nodes and timestamps each change. The client records the moment it first sees the changed value. Five repetitions were performed, each lasting 10 seconds. The measured time is up to when the data reaches the client from the scene; it does not include Godot drawing that value on the screen.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r@{}}
+    \toprule
+    Measurement & ACK every 50 ms & ACK every frame \\
+    \midrule
+    Median (p50) & 4.5 ms & 4.6 ms \\
+    p95 & 19.0 ms & 53.0 ms \\
+    p99 & 52.6 ms & 53.8 ms \\
+    Max & 60.1 ms & 60.2 ms \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E1: Time elapsed from the scene to reaching the client ($n = 970$).}
+  \label{tab:e1}
+\end{table}
+
+When ACK aggregation is enabled, the p95 value is 19.0 ms and is below the 100 ms threshold.
+Most of the duration occurs on the server side: detection of change and encoding
+in the middle of retransmissions is 4.3 ms, and transport is 0.2 ms. Ping round-trip
+time is 0.5 ms.
+
+When ACK is sent in every frame, the p95 value rises to 53.0 ms. This
+value is close to a regulation period (50 ms). A possible explanation is that the increased ACK
+traffic causes timing fluctuations in the server's reading thread; this explanation has not been tested
+and is left as an observation.
+
+\subsection{Bandwidth}
+
+In the second measurement, the traffic in the window where a single object moved for 10 seconds was compared with the full state received when the client connected. The full state is 202.2 KiB. There were 98 edits in the window, and a total of 6.2 KiB was sent; this is approximately 65 bytes per edit. Of these bytes, 54\% are transformation messages, 42\% are 10 Hz time synchronization messages, and the remainder are polling responses.
+
+If it is assumed that the entire scene is resent with each edit, the same window would hold 19,820 KiB, and the rate would be approximately $3{,}2 \times 10^{3}$. This baseline is intentionally the worst-case scenario; a real vehicle may not send the entire scene every time. Therefore, the truly meaningful size is the number of bytes per edit. The criterion ($\geq 3\times$) is largely met.
+
+This result is only valid for transformation adjustments. When the geometry changes, the entire related mesh is resent (Section~\ref{sec:e4}).
+
+\section{E2: Convergence and cutting timing}
+\label{sec:e2}
+
+\subsection{Convergence of live and baked paths}
+
+In the demo scene, the cutting list generated by the live path and animation samples are compared with the glTF in the bake output. The comparison is done at the glTF key times, because the exporter discards unnecessary keys; comparing between keys would measure the interpolation method rather than the exactness of the motion.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r@{}}
+    \toprule
+    Measurement & Value \\
+    \midrule
+    Cut list mismatch & 0 / 4 \\
+    Number of keys compared & 274 \\
+    Maximum position error & 0 \\
+    Maximum scale error & 0 \\
+    Maximum rotation error & $9{,}7 \times 10^{-6}$ degrees \\
+    Bake time & 0.11\,s \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E2: difference between live and bake paths.}
+  \label{tab:e2}
+\end{table}
+
+The rotation error is at the noise level of 32-bit floating point storage. The criterion set for the position difference and the bake time limit (15\,s) are met. This result is the expected consequence of the two paths sharing the same snapshot, clip, and cut functions.
+
+\subsection{Cut timing}
+
+In live mode, the client records how much the scene clock exceeds the cut-off limit at each camera change. The demo scene was played three times, approximately 9 seconds each time.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r r r@{}}
+    \toprule
+    Condition & $n$ & Minimum & Median & Maximum \\
+    \midrule
+    Cut during continuous playback & 21 & 1.1\,ms & 4.1\,ms & 6.9\,ms \\
+    First cut when looping back & 6 & 26.5\,ms & 60.6\,ms & 106.7\,ms \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E2: cut timing error in live mode.}
+  \label{tab:kesme}
+\end{table}
+
+At a speed of 60 frames/s, one frame is 16.7 ms. All cuts in continuous playback remain below one frame. The first cut affected when the loop rewinds does not meet the criterion. The reason is the server clock jumping back at the end of the loop and the client learning and correcting this in the next 10 Hz time message. There are two possible solutions: the client recognizing a large jump as a wrap-around and applying the cut in the same frame, or the loop length being communicated to the client. Neither has been implemented in this study.
+
+The first camera selection at the moment the client connects (730–780 ms) is not included in this table; since the client joined the scene later, this is not a cut, but the initial state.
+
+The pre-registered criterion was defined for a 30-second scene with six cuts or fewer. The measurement made is for a 4-second demo scene with four cuts. In the bake path, it was verified that the cut list is exactly the same, but the timing during playback was not measured separately. Therefore, the criterion has only been partially tested.
+
+\section{E3: LOD gain}
+\label{sec:e3}
+
+The implementation supports two reduced levels: LOD1 (reduction rate 0.35) and LOD2 (rate 0.12). The client calculates the pixel radius of the object on the screen using the relation in Section~\ref{sec:lod-tasarim}. Level boundaries are 200 and 80 pixels; around each boundary, a 15\% hysteresis $\pm$ and a minimum wait of 150 ms between transitions are applied.
+
+The first reduced level was requested for each of the 20 meshs in the measurement, and
+compared to full-resolution mesh messages.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r r@{}}
+    \toprule
+    Measurement & LOD0 & LOD1 & Decrease \\
+    \midrule
+    Number of triangles & 6400 & 2240 & \%65 \\
+    Transferred data & 538.3\,kB & 188.8\,kB & \%64.9 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E3: gain of the first LOD level (20 mesh).}
+  \label{tab:e3}
+\end{table}
+
+Triangle (\%20) and bandwidth (\%25) criteria are provided. Decrease rate
+is largely the result of the chosen reduction rate; the main confirmed
+the reduction is almost directly reflected in the data on the wire.
+
+This experiment has three limitations. First, the comparison is between the variant itself and the full mesh; since the client first receives the full mesh, the variant is an additional transfer. The gain appears in subsequent updates and draw load, and does not reduce the total data on the first connection. Second, the frame time was not measured; the section of the criterion stating 'no deterioration in frame time' has not been tested. Third, the gain of the LOD2 level and the number of transitions on the client have not been measured. Hysteresis behavior has only been verified with automated tests.
+
+\section{E4: Comparison with alternative transfer paths}
+\label{sec:e4}
+
+This experiment measures the time it takes for the same Blender layout to be reflected in a node in the Godot editor for four paths:
+
+\begin{enumerate}
+  The live link to the \item \textbf{Kanca live:} plugin.
+  \item \textbf{glTF transfer:} the scene is exported as glTF and in Godot
+        import.
+  \item \textbf{\texttt{.blend} transfer:} Godot directly transfers the Blender file
+        import.
+  \item \textbf{Kanca bake:} Generate and import GLB and cut file
+        transfer.
+\end{enumerate}
+
+Blender and the headless Godot editor are pre-open for every path; the endpoint is the update of the node. Two types of edits were tested: moving an object and moving a single vertex of a mesh. Each case was measured 10 times, with the first two warm-up runs discarded. In file-based paths, manual steps such as opening the menu and switching windows were not counted; these times represent the lower bound for actual use.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r r r@{}}
+    \toprule
+    Method & Demo transfer & Demo corner & F-16 transfer & F-16 corner \\
+    \midrule
+    Kanca live & 30 & 52 & 52 & 139 \\
+    glTF transfer & 92 & 95 & 442 & 437 \\
+    \texttt{.blend} transfer & 95 & 94 & 454 & 449 \\
+    Kanca bake & 115 & 114 & 451 & 455 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E4: median time until the edit appears in Godot (ms).}
+  \label{tab:e4}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r r r@{}}
+    \toprule
+    Comparison & Demo transport & Demo corner & F-16 transport & F-16 corner \\
+    \midrule
+    glTF $-$ live & {[37; 83]} & {[30; 65]} & {[372; 443]} & {[285; 306]} \\
+    \texttt{.blend} $-$ live & {[41; 115]} & {[34; 75]} & {[390; 445]} &
+      {[300; 326]} \\
+    Bake $-$ live & {[68; 107]} & {[40; 83]} & {[387; 441]} &
+      {[308; 326]} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{E4: 95\% bootstrap confidence interval of the median difference according to live path (ms).}
+  \label{tab:e4-ga}
+\end{table}
+
+The live path is the fastest in all four scenarios, and none of the confidence intervals include zero. On the small scene, the difference is about 2--4 times. In the large scene, it increases to about 9 times in object transfer, because file-based paths rewrite and import the entire scene even if a single object changes. In corner editing, the difference is about 3 times.
+
+The transferred data shows the same distinction. In the F-16 scene, when a single object is moved, the live path sends less than 130 bytes, while the glTF and bake paths write 6.4 MiB, and the \texttt{.blend} path writes 2.1 MiB. The cut list is transferred only by the two Kanca paths.
+
+Transfer times on the live path show a bimodal distribution (around 10 and 50 ms); in the demo scene, CTA is 11--52 ms. The reason for this has not been investigated.
+
+\subsection{Improvement of the Mesh Path}
+\label{sec:mesh-iyilestirme}
+
+In the first run of E4, the live path turned out to be the slowest path in one situation: in the F-16 scene, the corner arrangement took 1210 ms, while the file-based paths stayed between 446–471 ms. Step-by-step measurement showed that the majority of the time was spent collecting approximately 240 thousand corners on the Blender side one by one with a Python loop (Table~\ref{tab:mesh-profil}).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r r@{}}
+    \toprule
+    Stage & Before & After \\
+    \midrule
+    Blender: corner gathering & 645\,ms & 81\,ms \\
+    Blender: packing & 195\,ms & 7\,ms \\
+    Blender: content summary & 55\,ms & 7\,ms \\
+    Godot: solving & 87\,ms & 10\,ms \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Processing times of an 80,000-triangle mesh.}
+  \label{tab:mesh-profil}
+\end{table}
+
+On the Blender side, loops have been replaced with NumPy array operations, and on the Godot side, with element-by-element unpacking and bulk byte conversion. The wire format has been preserved: messages generated for 21 meshes in two scenes are byte-for-byte identical before and after the change. The duration has dropped to 139 ms. This finding indicates that even if the protocol design is correct, latency is strongly dependent on how the serialization code is written.
+
+During this experiment, a bug was also found and fixed where edits that only changed corner positions were never detected by the server; all mesh measurements in the table were taken after the fix.
+
+The source of the remaining cost is that when a single corner changes, the entire mesh
+(approximately 6.4 MiB) needs to be resent. While this is acceptable in a local loop, it would be decisive in a real network. Therefore, mesh deltas that only send the changed region are the priority item for future work.
+
+\section{Long-term stability}
+\label{sec:kararlilik}
+
+The server was run for 30 minutes in a 102-node scene with 5 Hz updates, and halfway through the period, the client disconnected once and reconnected. The memory usage (RSS) of the Blender process was sampled every 5 seconds.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}X r@{}}
+    \toprule
+    Measurement & Value \\
+    \midrule
+    Duration & 1800\,s \\
+    Memory (start $\rightarrow$ end) & 403.6 $\rightarrow$ 400.2\,MB \\
+    Net memory replacement & $-3{,}4$\,MB \\
+    Highest value (from the start) & 442.8\,MB (+39.2\,MB) \\
+    Number of nodes & 102 (fixed) \\
+    Number of received messages & 16\,386 \\
+    Reconnection & 1 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Stability test.}
+  \label{tab:soak}
+\end{table}
+
+Memory did not continuously grow during the run, and even at its peak it remained below the 50 MB limit, and the stream continued after reconnection. Since the output of the server process was not stored, the statement "no error occurred" is supported not by the log but by the integrity of memory, node, and message graphs.
+
+\section{Status of the criteria}
+\label{sec:olcut-durumu}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Criterion & Finding & Status \\
+    \midrule
+    Latency (p95 $\leq$ 100 ms) & Reaching the client 19.0 ms; drawing on screen not measured & Partial \\
+    Delta gain ($\geq 3\times$) & 65 bytes per edit & Achieved \\
+    Cutting error ($\leq$ 1 frame) & Achieved in continuous playback, up to 107 ms in loop wrapping & Partial \\
+    LOD triangle ($\geq$ 20\%) & 65\% reduction & Achieved \\
+    LOD band ($\geq$ 25\%) & 64.9\% reduction in variant data & Achieved \\
+    Convergence ($\leq$ 5\%) & Difference at floating-point noise level & Achieved \\
+    Bake time ($\leq$ 15 s) & 0.11 s & Achieved \\
+    Stability ($<$ 50\,MB) & Maximum +39.2\,MB, net $-3{,}4$\,MB & Provided \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Post-measurement status of pre-registered criteria.}
+  \label{tab:durum}
+\end{table}
+
+\section{Validity threats}
+\label{sec:tehditler}
+
+The threats were addressed by the classification of Wohlin and colleagues
+\cite{wohlin2012}.
+
+\textbf{Structure validity.} Thesis delay definition in frame without editing
+until it appears. E1 indicates that the data reaches the client, while E4 indicates that the node
+measures updating; neither includes the drawing time. The delta rate is the worst
+calculated according to the state base.
+
+\textbf{Internal validity.} Measurements were taken in a desktop environment; background applications, especially an open Godot editor belonging to the user, may have affected the timings. The processor frequency was not fixed. In E4, paths were measured sequentially, the order was not randomized.
+
+\textbf{External validity.} A single machine, a single operating system, a single client, and a local loop were used. Network latency, packet loss, and multi-client usage were not measured. Third-party bridge plugins were not included in the comparison. The scenes are few in number and do not represent the texture, skeleton, and complex material load of a real production scene.
+
+\textbf{Result validity.} In E4, each condition is limited to 10 repetitions; in conditions showing a bimodal distribution, the median alone can be misleading. Loop wrapping during clip timing is based on only six observations.
+
+\section{Chapter summary}
+
+Measurements show that live paths are significantly better than file-based paths in terms of delay and data amount, and that live and baked outputs produce the same scene. LOD, delta, bake time, and stability criteria are met. The delay criterion is provided excluding draw time, while the clipping criterion is provided for continuous playback; the clipping error in loop wrapping and the resending of the entire mesh in geometry adjustments are identified as the two remaining limitations.

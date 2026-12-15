@@ -1,58 +1,62 @@
-# Kurulum
+# Installation
 
-Kanca iki şekilde kullanılabilir: sürüm arşivini indirerek veya kaynaktan çalıştırarak.
+Kanca can be used either from a versioned release archive or directly from source.
 
-## Gereksinimler
+## Requirements
 
-| Bileşen | Gereksinim | Not |
+| Component | Requirement | Notes |
 |---|---|---|
-| Blender | 4.2+ eklenti API'si, önerilen 5.2+ | 5.3.1 ile doğrulandı |
-| Godot | 4.7+ | 4.7.2 ile doğrulandı |
-| Python | 3.11+ | Kanca Studio ve testler için |
-| PySide6 | 6.x | Yalnızca Kanca Studio için isteğe bağlı |
-| İşletim sistemi | Linux | Masaüstü kurulum scripti Linux içindir |
+| Blender | 4.2+ add-on API, 5.2+ recommended | Verified with 5.3.1 |
+| Godot | 4.7+ | Verified with 4.7.2 |
+| Python | 3.11+ | Required for Kanca Studio and tests |
+| PySide6 | 6.x | Optional; required only for Kanca Studio |
+| Operating system | Linux | The desktop installer script is Linux-only |
 
-Blender ve Godot komutları `PATH` içinde olmalıdır. Studio, farklı yollar için ayarlarındaki `blender` ve `godot` değerlerini kullanır.
+Blender and Godot executables should be available on `PATH`. Studio can also use
+custom paths configured in its settings.
 
-## Seçenek 1: Sürüm paketi
+## Option 1: Release package
 
-GitHub sürümlerinden `kanca-tool-0.1.0.zip` dosyasını indirip açın:
+Download `kanca-tool-0.1.1.zip` from the GitHub releases page and extract it:
 
 ```bash
-unzip kanca-tool-0.1.0.zip
-cd kanca-tool-0.1.0
+unzip kanca-tool-0.1.1.zip
+cd kanca-tool-0.1.1
 python3 verify.py
 ```
 
-Blender eklentisini kullanıcı klasörüne kurun:
+Install the Blender add-on into Blender's user folder:
 
 ```bash
 python3 install.py --blender-addon
 ```
 
-Blender'ı açın, `Edit > Preferences > Add-ons` altında **Kanca Live Sync** eklentisini etkinleştirin. Alternatif olarak `kanca-blender-addon-0.1.0.zip` dosyasını Blender'ın `Install from Disk` komutuyla da kurabilirsiniz.
+Open Blender and enable **Kanca Live Sync** under `Edit > Preferences > Add-ons`.
+Alternatively, install `kanca-blender-addon-0.1.1.zip` with Blender's
+`Install from Disk` command.
 
-Godot eklentisini bir projeye eklemek için:
+Install the Godot add-on into a project:
 
 ```bash
-python3 install.py --godot-project /yol/proje
+python3 install.py --godot-project /path/to/project
 ```
 
-Ardından Godot'ta `Project > Project Settings > Plugins` bölümünden **Kanca Live Sync** eklentisini etkinleştirin. Eklenti `KancaRuntime` autoload'unu kendisi ekler.
+Then enable **Kanca Live Sync** under `Project > Project Settings > Plugins` in
+Godot. The add-on registers the `KancaRuntime` autoload itself.
 
-Linux masaüstü kısayollarını kurmak için:
+Install the Linux desktop entries:
 
 ```bash
 ./app/install_desktop.sh
 ```
 
-Kaldırmak için:
+Remove them with:
 
 ```bash
 ./app/install_desktop.sh --remove
 ```
 
-## Seçenek 2: Kaynaktan
+## Option 2: From source
 
 ```bash
 git clone https://github.com/MmuradC/Kanca-Tool.git
@@ -60,7 +64,7 @@ cd Kanca-Tool
 python3 verify.py
 ```
 
-Blender eklentisini zip olarak üretmek:
+Build a Blender add-on archive:
 
 ```bash
 mkdir -p dist
@@ -68,38 +72,40 @@ cd blender_addon
 zip -r ../dist/kanca-blender-addon.zip kanca
 ```
 
-Blender'da `Install from Disk` ile bu zip dosyasını kurun.
+Install the resulting zip through `Install from Disk` in Blender.
 
-Godot eklentisini bir projeye eklemek:
+Install the Godot add-on into a project:
 
 ```bash
-python3 install.py --godot-project /yol/proje
+python3 install.py --godot-project /path/to/project
 ```
 
-Kanca Studio için PySide6 gerekir:
+Kanca Studio requires PySide6:
 
 ```bash
 python3 -m pip install PySide6
 python3 app/kanca_studio.py
 ```
 
-Masaüstü kısayolları için `./app/install_desktop.sh` komutunu çalıştırın.
+Use `./app/install_desktop.sh` to add the desktop shortcut.
 
-## İlk açılış kontrolü
+## First-run checks
 
 ```bash
 python3 verify.py
 ./examples/minimal-cutscene/build.sh
 ```
 
-`verify.py` Blender/Godot komutlarını ve sürümlerini, PySide6 durumunu ve proje dosyalarını kontrol eder. Araç eksikse uyarı verir; `--require-tools` ile bu durum hata sayılır.
+`verify.py` checks the project files, Python version, PySide6 availability and
+the Blender/Godot toolchain. Missing tools are reported as warnings unless
+`--require-tools` is supplied.
 
-## Paket üretme
+## Building release archives
 
-Sürümlü arşivleri ve SHA-256 dosyalarını yeniden üretmek için:
+Rebuild the versioned archives and SHA-256 checksums with:
 
 ```bash
 python3 build_package.py --out dist
 ```
 
-Çıktılar `dist/` altında oluşur.
+Outputs are written to `dist/`.

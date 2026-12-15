@@ -20,7 +20,7 @@ import build_package  # noqa: E402
 class ReleaseTests(unittest.TestCase):
     def test_versions_match_addons(self):
         version = build_package.version_of(ROOT)
-        self.assertEqual(version, "0.1.0")
+        self.assertEqual(version, "0.1.1")
 
         blender_init = (ROOT / "blender_addon" / "kanca" / "__init__.py").read_text(encoding="utf-8")
         blender_match = re.search(r'"version"\s*:\s*\((\d+),\s*(\d+),\s*(\d+)\)', blender_init)
@@ -86,7 +86,7 @@ class ReleaseTests(unittest.TestCase):
                 "blender_addon/kanca/__init__.py",
             ):
                 self.assertIn(f"{root}/{required}", names)
-            self.assertFalse(any("/evrak/" in name or "/thesis/" in name for name in names))
+            self.assertFalse(any("/archive/" in name or "/thesis/" in name for name in names))
             self.assertFalse(any("__pycache__" in name or name.endswith(".pyc") for name in names))
             self.assertFalse(any(name.endswith(".blend") for name in names))
 

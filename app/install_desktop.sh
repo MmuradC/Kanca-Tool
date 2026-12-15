@@ -15,18 +15,18 @@ ICONS="$DATA/icons/hicolor"
 BIN="$HOME/.local/bin"
 ENTRY="$APPS/kanca-studio.desktop"
 LAUNCHER="$BIN/kanca-studio"
-# Godot editörü ayrı bir girdi: proje terminal olmadan açılabilsin.
+# Separate Godot editor entry so the project can be opened without a terminal.
 EDITOR_ENTRY="$APPS/kanca-godot.desktop"
 EDITOR_LAUNCHER="$BIN/kanca-godot"
 GODOT_BIN="${GODOT:-$(command -v godot || echo godot)}"
 PROJECT="$ROOT/demo/godot_project"
-SVG="$ROOT/evrak/marka/kanca-icon.svg"
+SVG="$ROOT/archive/brand/kanca-icon.svg"
 
 if [[ "${1:-}" == "--remove" ]]; then
   rm -f "$ENTRY" "$LAUNCHER" "$EDITOR_ENTRY" "$EDITOR_LAUNCHER" \
     "$ICONS/scalable/apps/kanca-studio.svg" "$ICONS/256x256/apps/kanca-studio.png"
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1 || true
-  echo "Kaldırıldı."
+  echo "Removed."
   exit 0
 fi
 
@@ -39,7 +39,7 @@ exec "$PYTHON" "$HERE/kanca_studio.py" "\$@"
 EOF
 chmod +x "$LAUNCHER" "$HERE/kanca_studio.py"
 
-# Godot editörünü doğrudan bu projeyle açan launcher.
+# Launcher that opens the Godot editor directly with this project.
 cat > "$EDITOR_LAUNCHER" <<EOF
 #!/usr/bin/env bash
 exec "$GODOT_BIN" --editor --path "$PROJECT" "\$@"
@@ -48,7 +48,7 @@ chmod +x "$EDITOR_LAUNCHER"
 
 # Icon: SVG for scalable lookups plus a PNG for launchers without SVG support.
 cp "$SVG" "$ICONS/scalable/apps/kanca-studio.svg"
-"$PYTHON" - "$SVG" "$ICONS/256x256/apps/kanca-studio.png" <<'PY' || echo "uyarı: PNG simge üretilemedi (SVG yine de kuruldu)"
+"$PYTHON" - "$SVG" "$ICONS/256x256/apps/kanca-studio.png" <<'PY' || echo "warning: could not generate PNG icon (SVG was still installed)"
 import os, sys
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QGuiApplication, QImage, QPainter
@@ -68,7 +68,7 @@ Type=Application
 Version=1.0
 Name=Kanca Studio
 GenericName=Blender → Godot Live Sync
-Comment=Blender'da kurgulanan cutscene'i Godot'ta canlı önizle
+Comment=Preview a cutscene authored in Blender live in Godot
 Exec=$LAUNCHER
 Path=$ROOT
 Icon=kanca-studio
@@ -83,15 +83,15 @@ cat > "$EDITOR_ENTRY" <<EOF
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Kanca (Godot editörü)
+Name=Kanca (Godot editor)
 GenericName=Godot editor for the Kanca demo project
-Comment=Kanca demo projesini Godot editöründe açar
+Comment=Opens the Kanca demo project in the Godot editor
 Exec=$EDITOR_LAUNCHER
 Path=$ROOT
 Icon=kanca-studio
 Terminal=false
 Categories=Graphics;3DGraphics;
-Keywords=kanca;godot;editor;proje;
+Keywords=kanca;godot;editor;project;
 StartupNotify=true
 EOF
 
@@ -99,8 +99,8 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$ICONS" >/dev/null 2>&1 || true
 
 echo "Kuruldu:"
-echo "  menü girdisi : $ENTRY"
+echo "  menu entry   : $ENTRY"
 echo "  komut        : $LAUNCHER"
-echo "  editör       : $EDITOR_LAUNCHER"
+echo "  editor       : $EDITOR_LAUNCHER"
 echo "rofi: rofi -show drun   (\"kanca\" yaz)   |   terminal: kanca-studio"
-case ":$PATH:" in *":$BIN:"*) ;; *) echo "not: $BIN PATH'te değil; rofi drun yine de çalışır." ;; esac
+case ":$PATH:" in *":$BIN:"*) ;; *) echo "note: $BIN is not on PATH; rofi drun still works." ;; esac

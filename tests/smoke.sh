@@ -122,7 +122,7 @@ if python3 -c 'import PySide6' >/dev/null 2>&1 && command -v "$BLENDER" >/dev/nu
     fi
   fi
   if [ "$STUDIO_SCENE_OK" -eq 1 ]; then
-    # Izole XDG_CONFIG_HOME: test, kullanicinin kayitli portunu (QSettings) ezmesin.
+    # Isolated XDG_CONFIG_HOME: do not overwrite the user's saved port (QSettings) during the test.
     STUDIO_CFG="$(mktemp -d)"
     if QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME="$STUDIO_CFG" \
         python3 tests/app/studio_smoke.py >/tmp/kanca-studio.log 2>&1; then

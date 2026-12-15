@@ -1,20 +1,24 @@
-# Güvenlik
+# Security
 
-Kanca geliştirme ve yerel ağ kullanımı için tasarlanmış bir Blender/Godot aracıdır.
+Kanca is a Blender and Godot tool for local development and trusted local networks.
 
-## Ağ varsayılanları
+## Network defaults
 
-- Blender sunucusu ve Godot istemcisi varsayılan olarak `127.0.0.1` üzerinde çalışır.
-- Protokol kimlik doğrulaması veya şifreleme içermez.
-- Sunucuyu `0.0.0.0` gibi paylaşılan bir adrese bağlamak, aynı ağdaki süreçlerin bağlanmasına izin verir. Bunu yalnızca güvendiğiniz, izole bir ağda yapın.
-- Kanca Studio ve demo projesi yalnızca yerel geliştirme akışı içindir.
+- The Blender server and Godot client use `127.0.0.1` by default.
+- The protocol does not provide authentication or encryption.
+- Binding the server to a shared address such as `0.0.0.0` allows processes on the
+  same network to connect. Do this only on a trusted, isolated network.
+- Kanca Studio and the demo project are intended for local development workflows.
 
-## Dosya güvenliği
+## File safety
 
-- `.blend`, `.glb`, `.tscn` ve eklenti dosyalarını yalnızca güvendiğiniz kaynaklardan açın.
-- Blender dosyaları gömülü script çalıştırabilir. Güvenmediğiniz sahnelerde otomatik script çalıştırmayı kapalı tutun.
-- Kurulum scripti yalnızca açıkça verdiğiniz Blender script klasörüne ve Godot proje klasörüne yazar.
+- Open `.blend`, `.glb`, `.tscn` and add-on files only from sources you trust.
+- Blender files can contain embedded scripts. Keep automatic script execution
+  disabled for untrusted scenes.
+- The installer writes only to the Blender script directory and Godot project
+  directory that you explicitly select.
 
-## Bildirim
+## Reporting
 
-Güvenlik açığını herkese açık issue yerine GitHub deposundaki özel güvenlik bildirimi üzerinden paylaşın: <https://github.com/MmuradC/Kanca-Tool/security/advisories/new>.
+Report security issues through GitHub's private vulnerability reporting rather
+than a public issue: <https://github.com/MmuradC/Kanca-Tool/security/advisories/new>.

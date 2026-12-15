@@ -2,15 +2,12 @@
 
     blender -b --factory-startup -P demo/blender/build_aircraft_cinematic.py
 
-Takes the aircraft mesh from the scene ``import_model.py`` produced (the model
-itself is not in the repo, see ``demo/godot_project/assets/aircraft/SOURCE.md``),
-rescales it to real size and adds a runway, an afterburner and four moving
-cameras.  Twelve seconds at 24 fps:
+Takes the aircraft mesh from the scene ``import_model.py`` produced (the model itself is not in the repo, see ``demo/godot_project/assets/aircraft/SOURCE.md``), rescales it to real size and adds a runway, an afterburner and four moving cameras. Twelve seconds at 24 fps:
 
-    shot 1  front quarter, the jet starts its roll
-    shot 2  side tracking, rotation and lift-off
-    shot 3  chase camera on the climb out
-    shot 4  tower camera, banking away
+    shot 1 front quarter, the jet starts its roll
+    shot 2 side tracking, rotation and lift-off
+    shot 3 chase camera on the climb out
+    shot 4 tower camera, banking away
 """
 
 from __future__ import annotations
@@ -94,7 +91,7 @@ def boxes(name, specs, mat):
 def aircraft(source: Path):
     with bpy.data.libraries.load(str(source)) as (available, wanted):
         if SOURCE_OBJECT not in available.objects:
-            raise RuntimeError(f"{source.name}: '{SOURCE_OBJECT}' nesnesi yok")
+            raise RuntimeError(f"{source.name}: '{SOURCE_OBJECT}'no object")
         wanted.objects = [SOURCE_OBJECT]
     obj = wanted.objects[0]
     bpy.context.scene.collection.objects.link(obj)
@@ -145,7 +142,7 @@ def airfield():
     marks = [((0, y, 0.01), (0.5, 7.0, 0.02)) for y in range(100, -390, -14)]
     marks += [((x, y, 0.01), (0.35, 520, 0.02)) for x in (-12.5, 12.5) for y in (-140,)]
     marks += [((x, 84, 0.01), (1.2, 12, 0.02)) for x in (-9, -6.5, -4, 4, 6.5, 9)]
-    boxes("Cizgiler", marks, white)
+    boxes("Lines", marks, white)
     boxes(
         "Isiklar",
         [((x, y, 0.2), (0.28, 0.28, 0.4)) for x in (-14.6, 14.6) for y in range(110, -391, -20)],
@@ -205,7 +202,7 @@ def build(source: Path) -> None:
     # (first frame, camera, offset-or-position, follows the jet)
     shots = [
         (1, camera("CAM_Kalkis", 45.0), Vector((10.0, 22.0, 1.4)), False),
-        (73, camera("CAM_Yan", 40.0), Vector((24.0, -5.0, 2.6)), True),
+        (73, camera("CAM_Side", 40.0), Vector((24.0, -5.0, 2.6)), True),
         (145, camera("CAM_Takip", 32.0), Vector((7.0, 24.0, 5.5)), True),
         (217, camera("CAM_Kule", 55.0), Vector((34.0, -222.0, 7.0)), False),
     ]
@@ -242,7 +239,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv[argv.index("--") + 1 :] if "--" in argv else [])
     source, out = Path(args.source).resolve(), Path(args.out).resolve()
     if not source.exists():
-        print(f"KANCA_CINEMATIC uçak sahnesi yok: {source} (bkz. assets/aircraft/SOURCE.md)")
+        print(f"KANCA_CINEMATIC there is no airplane scene: {source} (bkz. assets/aircraft/SOURCE.md)")
         return 2
     build(source)
     out.parent.mkdir(parents=True, exist_ok=True)

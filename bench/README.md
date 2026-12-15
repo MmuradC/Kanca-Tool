@@ -1,110 +1,110 @@
-# Ölçüm harness'ı
+# Measuring harness
 
-Kanca'nın kabul ölçütlerini (`docs/acceptance.md` §2) ölçen betikler. Her deney
-gerçek `dirty.KancaRuntime` sunucusunu 100 düğümlü bir sahne üzerinde çalıştırır
-ve sonucu `bench/results/` altına CSV olarak yazar.
+Scripts that measure Kanca's acceptance criteria (`docs/acceptance.md` §2). Every experiment
+runs the real `dirty.KancaRuntime` server on a 100-node stage
+and writes the result as CSV under `bench/results/`.
 
 ```bash
-python3 bench/harness/run.py --exp e1 --reps 5      # düzenleme → tel üzerinde kare
-python3 bench/harness/run.py --exp e2               # canlı ↔ bake yakınsaması
-python3 bench/harness/run.py --exp e3               # tam anlık görüntü vs delta
-python3 bench/harness/run.py --exp e5 --nodes 20 --detail 3   # LOD kazancı
-python3 bench/harness/run.py --exp e4 --minutes 30   # soak (uzun: varsayılan 30 dk)
+python3 bench/harness/run.py --exp e1 --reps 5      # editing → square on the wire
+python3 bench/harness/run.py --exp e2               # live ↔ convergence of bake
+python3 bench/harness/run.py --exp e3               # full snapshot vs delta
+python3 bench/harness/run.py --exp e5 --nodes 20 --detail 3   # LOD gain
+python3 bench/harness/run.py --exp e4 --minutes 30   # soak (long: default 30 min)
 ```
 
-`--exp all`, E1 ve E3'ü koşar; soak 30 dakika sürdüğü için **asla** `all` içinde
-değildir. Blender yoksa harness `skip` (çıkış 3) verir.
+`--exp all` runs E1 and E3; **never** in `all` because the soak takes 30 minutes
+It is not. If Blender is not available, the harness gives `skip` (output 3).
 
-## Ne ölçülüyor (ve ne ölçülmüyor)
+## What is measured (and what is not measured)
 
-**E1 — düzenleme → tel üzerinde kare.** Sunucu, 20 Hz'de bir prob nesnesini
-hareket ettirir ve her mutasyonu `CLOCK_MONOTONIC` ile damgalar. İstemci de
-gelen her `TRANSFORM`'u aynı saatle damgalar; ikisi Linux'ta sistem geneli
-olduğu için doğrudan karşılaştırılabilir. Gecikme, **her mutasyonun değerinin
-ilk kez görüldüğü an** olarak tanımlanır: bir düzenleme, ACK gelene kadar birkaç
-kez yeniden gönderilebilir; mükerrer kareleri saymak dağılımı şişirirdi.
+**E1 - edit → frame on wire.** The presenter sends a probe object at 20 Hz.
+moves and stamps each mutation with `CLOCK_MONOTONIC`. client too
+stamps every `TRANSFORM` that arrives with the same time; two are system-wide on Linux
+is directly comparable. Delay, **value of each mutation
+It is defined as the moment it is first seen**: an issue may be delayed for several minutes until the ACK arrives.
+can be resent times; counting duplicate squares would inflate the distribution.
 
-Ölçüm üç parçaya ayrılır: `server_ms` (algılama + kodlama + kuyruk),
-`transport_ms` (soket → istemci) ve bunların toplamı olan uçtan uca `p50_ms`.
-Ayrıca PING/PONG `rtt_ms` raporlanır.
+The measurement is divided into three parts: `server_ms` (sensing + coding + tail),
+`transport_ms` (socket → client) and their sum end-to-end `p50_ms`.
+Additionally, PING/PONG `rtt_ms` is reported.
 
-Kapsam **dışında** olanlar: istemci çizimi (Godot'un kare süresi), GPU, ağ
-gecikmesi (loopback), birden çok istemci. Yani bu sayı "düzenleme Godot'ta
-görünene kadar" değil, "düzenleme telde ne zaman hazır" sorusunun cevabıdır.
+**Excludes**: client art (Godot's frame time), GPU, networking
+latency (loopback), multiple clients. So this issue is "edited by Godot
+The answer to the question is "when is the arrangement ready on the wire" rather than "until it appears".
 
-**E2 — canlı ↔ bake yakınsaması.** Tek bir Blender oturumunda, istemci/sunucu
-olmadan: canlı yolun ürettiği kesme listesi ve örneklenmiş klipler, bake'in
-glTF çıktısıyla karşılaştırılır. Kesme listesi birebir aynı olmalı (frame, zaman,
-kamera kimliği, ad); pozlar ise **glTF anahtar zamanlarında** karşılaştırılır —
-dışa aktarıcı gereksiz anahtarları atıyor (96 örnek → 55), anahtarlar arasında
-karşılaştırmak "aynı hareket mi" sorusunu değil interpolasyon stratejisini
-(lerp/slerp, Euler/kuaterniyon) ölçerdi. Tolerans baştan ilan edilir: float32
-saklama gürültüsü (1e-5 m/ölçek, 0.01°). Dönüş farkı, `2·acos(dot)` yerine
-toplam/fark normlarından hesaplanır: `acos` 1'e yakın yerde sonsuz dik olduğu
-için float32 yuvarlamasını görünürde 0.3°'lik bir sapmaya çeviriyordu.
+**E2 - live ↔ bake convergence.** In a single Blender session, client/server
+without: the cutlist and sampled clips produced by the live path, bake's
+Compared to glTF output. The cut list must be exactly the same (frame, time,
+camera id, name); poses are compared at **glTF key times** -
+exporter discards unnecessary keys (96 instances → 55), between keys
+Comparing the interpolation strategy is not a question of "is it the same move?"
+It measured (lerp/slerp, Euler/quaternion). Tolerance declared from the beginning: float32
+storage noise (1e-5 m/scale, 0.01°). Return difference, instead of `2·acos(dot)`
+calculated from sum/difference norms: `acos` where it is infinitely steep near 1
+It apparently translated float32 rounding to an offset of 0.3°.
 
-**E3 — tam anlık görüntü vs delta.** Bağlantıdan sonraki ilk patlama (tam
-durum) ile, tek nesne hareket ederken geçen pencerenin baytları karşılaştırılır.
-`WELCOME` bir **başlangıç** işaretidir (bkz. `docs/protocol.md` §3.3), bu yüzden
-anlık görüntü boyutu "akış 150 ms sustuğunda" ölçülür. `ratio`, her düzenlemede
-tüm sahneyi yeniden gönderme politikasına göre kazançtır — agresif bir tabandır;
-asıl anlamlı sayı `delta_bytes_per_edit`.
+**E3 - full snapshot vs delta.** First burst after connection (full
+case), the bytes of the passing window are compared as the single object moves.
+`WELCOME` is a **start** sign (see `docs/protocol.md` §3.3), so
+snapshot size is measured "when the stream is silent for 150 ms". `ratio` in each embodiment
+It's a win for the policy of resending the entire scene - it's an aggressive base;
+the actual significant number is `delta_bytes_per_edit`.
 
-**E5 — LOD kazancı.** Her mesh için indirgenmiş seviye istenir ve aynı düğümün
-tam çözünürlüklü `MESH_REPLACE`'iyle üçgen ve bayt olarak karşılaştırılır. Sahne
-`--detail 3` ile üretilir (ikosfer başına 320 üçgen): sunucunun Decimate tabanı
-256 üçgen olduğu için daha küçük mesh'ler "indirgenemez" boş yanıtı döner ve
-bunlar **sayılır**, sessizce düşülmez.
+**E5 - LOD gain.** Reduced level is requested for each mesh and the same node
+Compared to its full resolution `MESH_REPLACE` in triangles and bytes. scene
+Made with `--detail 3` (320 triangles per icosphere): Decimate base of the server
+Since there are 256 triangles, smaller meshes return the empty response "irreducible" and
+These are **counted**, not dropped silently.
 
-**E4 — soak.** Blender sürecinin RSS'i, düğüm/çerçeve sayaçları ve **ortada bir
-yeniden bağlanma**. Yeniden bağlanma özellikle önemli: istemci başına tutulan
-tablolar (mesh/transform/klip gönderim damgaları) eskiden bağlantı kopunca
-temizlenmiyordu.
+**E4 - soak.** RSS of Blender process, node/frame counters and **someone in the middle
+reconnect**. Reconnection is particularly important: per-client
+tables (mesh/transform/clip postmarks) used to be broken
+It wasn't being cleaned.
 
-## İlk ölçüm (tek makine, loopback, 100+2 düğüm)
+## First measurement (single machine, loopback, 100+2 nodes)
 
-| Deney | Ayar | Sonuç |
+| Experiment | Setting | Conclusion |
 |---|---|---|
-| E1 | 5 tekrar × 10 s, 20 Hz, ACK 50 ms | **p50 4.1 ms, p95 19.3 ms**, p99 52.4 ms, RTT 0.4 ms (n=969) |
-| E1 | aynı, ACK her karede | p50 4.2 ms, **p95 52.7 ms**, p99 53.1 ms (n=970) |
-| E2 | demo sahnesi, 4 kesme / 3 animasyon | kesme uyuşmazlığı **0**, konum/ölçek hatası **0**, dönüş **9.7×10⁻⁶°** (274 anahtar); bake **0.13 s** |
-| E3 | 10 s, 10 Hz | anlık görüntü **202 KiB**, **68 B/düzenleme**, oran ~3.0×10³ |
-| E5 | 20 mesh × 320 üçgen, tek LOD seviyesi (oran 0.35) | üçgen 6400 → 2240 (**−65 %**), bayt 538 → 189 KiB (**−64.9 %**), boş yanıt 0 |
-| E4 | 60 s (doğrulama), 5 Hz | RSS 353.7 → 355.4 MB (**+1.7 MB**) |
-| E4 | **30 dk**, 5 Hz, ortada 1 yeniden bağlanma | RSS 345.5 → 379.8 MB (**+34.3 MB**, eşik < 50 MB), 102 düğüm sabit, 16 589 çerçeve |
+| E1 | 5 repetitions × 10 s, 20 Hz, ACK 50 ms | **p50 4.1 ms, p95 19.3 ms**, p99 52.4 ms, RTT 0.4 ms (n=969) |
+| E1 | same, ACK in every frame | p50 4.2 ms, **p95 52.7 ms**, p99 53.1 ms (n=970) |
+| E2 | demo scene, 4 cuts / 3 animations | truncation mismatch **0**, position/scale error **0**, rotation **9.7×10⁻⁶°** (274 keys); bake **0.13 s** |
+| E3 | 10 s, 10 Hz | snapshot **202 KiB**, **68 K/edit**, rate ~3.0×10³ |
+| E5 | 20 mesh × 320 triangles, single LOD level (ratio 0.35) | triangle 6400 → 2240 (**−65 %**), byte 538 → 189 KiB (**−64.9 %**), null response 0 |
+| E4 | 60 s (verification), 5 Hz | RSS 353.7 → 355.4 MB (**+1.7 MB**) |
+| E4 | **30 min**, 5 Hz, 1 reconnect in the middle | RSS 345.5 → 379.8 MB (**+34.3 MB**, threshold < 50 MB), 102 nodes fixed, 16 589 frames |
 
-Kabul eşiği p95 ≤ 100 ms; ölçülen 19.3 ms. E3'teki pencere bütçesinin %62'si
-`TRANSFORM`, %37'si `TIME_SYNC` (10 Hz sabit yük).
+Acceptance threshold p95 ≤ 100 ms; measured 19.3 ms. 62% of windows budget at E3
+`TRANSFORM`, 37% `TIME_SYNC` (10 Hz constant load).
 
-## Bilinen sınırlar ve açık sorular
+## Known limits and open questions
 
-- 30 dakikalık soak koşuldu (+34.3 MB) ama **log saklanmadı**: "istisna yok"
-  ifadesi RSS/düğüm/çerçeve eğrilerinden çıkarıldı, süreç çıktısından değil.
-  Sonraki koşuda `run.py` çıktısı dosyaya alınmalı.
-- E5 tek bir LOD seviyesi ve tek bir oran (0.35) ölçüyor; çok seviyeli LOD
-  gelecek çalışma olduğu için ölçülecek bir şey de yok. Histerezis nedeniyle
-  oluşan geçiş sayısı (kabul ölçütündeki "geçiş sayısı sınırlı") istemci
-  tarafında; bu harness istemci LOD yöneticisini çalıştırmıyor.
-- E1'in kuyruğu (p99 ≈ 53 ms) bir mutasyon periyoduna denk geliyor ve ACK her
-  karede gönderildiğinde p95 de aynı yere oturuyor. Mekanizma doğrulanmadı;
-  aday açıklama, sunucunun okuma iş parçacığının artan ACK trafiğiyle aynı
-  süreçte jitter üretmesi. Ölçmek için `--ack-interval` ve `BENCH_TICK`
-  çıktısı hazır.
-- Mutasyonlar 20 Hz'de tek bir prob nesnesinde yapılıyor; mesh yeniden
-  gönderimi tetiklenmiyor (geometri değişmiyor). Mesh ağır senaryo ayrı bir
-  deney olarak eklenmeli.
+- 30 minute soak was run (+34.3 MB) but **log not stored**: "no exceptions"
+  The expression is extracted from the RSS/node/frame curves, not from the process output.
+  The next run should output `run.py` to file.
+- E5 measures a single LOD level and a single ratio (0.35); multilevel LOD
+  Since it is a future study, there is nothing to measure. Due to hysteresis
+  number of passes occurring ("passes limited" in the acceptance criteria) client
+  on the side; This harness client does not run the LOD manager.
+- The tail of E1 (p99 ≈ 53 ms) corresponds to a mutation period and the ACK
+  When sent in the frame, p95 also fits in the same place. The mechanism has not been confirmed;
+  candidate description is the same as the increasing ACK traffic of the server's reading thread
+  producing jitter in the process. `--ack-interval` and `BENCH_TICK` to measure
+  The output is ready.
+- Mutations are made on a single probe object at 20 Hz; re mesh
+  submission is not triggered (geometry does not change). Mesh heavy scenario is a separate
+  It should be added as an experiment.
 
-**E6 — alternatiflerle karşılaştırma** (`compare/run.py`, ayrı betik). Aynı düzenleme
-dört yoldan Godot'a taşınır: Kanca canlı, glTF dışa aktarım, Godot'un `.blend` içe
-aktarımı, Kanca bake. Sonuçlar `docs/olcum-sonuclari.md`'de, ham veri
-`results/e6-alternatives.csv`'de.
+**E6 - comparison with alternatives** (`compare/run.py`, separate script). Same edit
+ported to Godot in four ways: Kanca live, glTF export, Godot `.blend` import
+transfer, Kanca bake. Results in `docs/measurements.md`, raw data
+In `results/e6-alternatives.csv`.
 
-## Dosyalar
+## Files
 
 ```
-bench/scene_bench.py            prosedürel benchmark sahnesi (N ikosfer + prob)
-bench/harness/blender_server.py sunucu tarafı: KancaRuntime + mutasyon + damgalar
-bench/harness/wire_client.py    protokol istemcisi: ACK, PING, kayıt
-bench/harness/run.py            orkestratör: süreç, eşleştirme, CSV, özet
-bench/results/*.csv             ölçüm çıktıları (sürümlenir)
+bench/scene_bench.py            procedural benchmark scene (N icosphere + probe)
+bench/harness/blender_server.py server side: KancaRuntime + mutation + stamps
+bench/harness/wire_client.py    protocol client: ACK, PING, registration
+bench/harness/run.py            orchestrator: process, matching, CSV, summary
+bench/results/*.csv             measurement outputs (versioned)
 ```

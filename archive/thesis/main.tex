@@ -1,0 +1,53 @@
+% ---------------------------------------------------------------------------
+% Kanca - Live cinematic synchronization from Blender to Godot
+%
+% Standalone compilation wrapper. When using the school template, chapter
+% files are moved to the template's chapters/ folder and bibliography lines
+% are adapted according to the template's own format.
+%
+%   latexmk -pdf main.tex        (including biber)
+%
+% Requirements: TeX Live (babel-english, biblatex-ieee, biber).
+% ---------------------------------------------------------------------------
+
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[backend=biber,style=ieee]{biblatex}
+
+\addbibresource{references.bib}
+
+\graphicspath{{../images/}}
+
+% Source code listings: thin frame, small single-spaced text.
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  rulecolor=\color{black!40},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+}
+
+\begin{document}
+
+\input{chapter-introduction}
+\input{chapter-background}
+\input{chapter-design}
+\input{chapter-implementation}
+\input{chapter-evaluation}
+
+\printbibliography[title={References}]
+
+\end{document}

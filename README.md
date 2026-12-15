@@ -1,148 +1,146 @@
 <p align="center">
-  <img src="docs/images/logo.svg" alt="Kanca logosu" width="112">
+  <img src="docs/images/logo.svg" alt="Kanca logo" width="112">
 </p>
 
 <h1 align="center">Kanca-Tool</h1>
 
 <p align="center">
-  <b>Blender'dan Godot'a canlı cutscene aktarımı ve deterministik glTF bake</b>
+  <b>Live cutscene transfer from Blender to Godot and deterministic glTF bake</b>
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT lisansı"></a>
-  <a href="https://github.com/MmuradC/Kanca-Tool/releases/latest"><img src="https://img.shields.io/badge/sürüm-v0.1.0-success" alt="Sürüm 0.1.0"></a>
-  <img src="https://img.shields.io/badge/Blender-5.2%2B-orange" alt="Blender 5.2 veya üzeri">
-  <img src="https://img.shields.io/badge/Godot-4.7%2B-blue" alt="Godot 4.7 veya üzeri">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <a href="https://github.com/MmuradC/Kanca-Tool/releases/latest"><img src="https://img.shields.io/badge/version-v0.1.1-success" alt="Version 0.1.1"></a>
+  <img src="https://img.shields.io/badge/Blender-5.2%2B-orange" alt="Blender 5.2 or newer">
+  <img src="https://img.shields.io/badge/Godot-4.7%2B-blue" alt="Godot 4.7 or newer">
 </p>
 
 <p align="center">
-  <a href="#özellikler">Özellikler</a> |
-  <a href="#vitrin">Vitrin</a> |
-  <a href="#kurulum">Kurulum</a> |
-  <a href="#hızlı-başlangıç">Hızlı başlangıç</a> |
-  <a href="#dokümantasyon">Dokümantasyon</a> |
-  <a href="#testler">Testler</a> |
+  <a href="#features">Features</a> |
+  <a href="#showcase">Showcase</a> |
+  <a href="#installation">Installation</a> |
+  <a href="#quick-start">Quick Start</a> |
+  <a href="#documentation">Documentation</a> |
+  <a href="#tests">Tests</a> |
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-## Kanca nedir?
+## What is Kanca?
 
-Kanca, Blender'da kurgulanan sinematik sahneleri çalışan bir Godot sahnesine
-yeniden yükleme olmadan aktarır. Kamera kesmelerini, NLA zamanlamasını ve temel
-sahne verisini korur. Aynı sahne tek komutla deterministik GLB + `cutscene.json`
-olarak da dışa aktarılabilir.
+Kanca transfers cinematic scenes authored in Blender to a running Godot scene
+without a reload. It preserves camera cuts, NLA timing and core scene data. The
+same scene can also be exported as a deterministic GLB plus `cutscene.json`.
 
-Kanca üç parçadan oluşur:
+Kanca has three components:
 
-- **Blender eklentisi:** sahne değişikliklerini toplar, LOD üretir ve ikili TCP
-  üzerinden yayınlar.
-- **Godot eklentisi:** gelen sahneyi canlı uygular, zamanı senkronize eder ve
-  bake çıktısını `KancaBakedPlayer` olarak oynatır.
-- **Kanca Studio:** Blender sunucusu, Godot önizlemesi ve bake işlemlerini tek
-  masaüstü penceresinden yönetir.
+- **Blender add-on:** collects scene changes, generates LOD variants and streams
+  them over a binary TCP connection.
+- **Godot add-on:** applies the incoming scene live, synchronizes time and plays
+  baked output through `KancaBakedPlayer`.
+- **Kanca Studio:** controls the Blender server, Godot preview and bake workflow
+  from one desktop window.
 
-> **Sürüm 0.1.0.** Canlı senkronizasyon, LOD, bake, Godot çalışma zamanı, Studio,
-> protokol testleri ve E1-E6 ölçüm harness'ı çalışıyor. Bilinen açık konular
-> `docs/acceptance.md` ve `bench/README.md` dosyalarında dürüstçe listelenmiştir.
+> **Version 0.1.1.** Live synchronization, LOD, bake, the Godot runtime, Studio,
+> protocol tests and the E1-E6 measurement harness work. Known open issues are
+> listed in `docs/acceptance.md` and `bench/README.md`.
 
-## Özellikler
+## Features
 
-- **Canlı cutscene aktarımı.** Blender'daki transform, mesh, ışık, kamera,
-  materyal ve animasyon klipleri Godot'ta sahne yeniden yüklenmeden görünür.
-- **Kamera kesmeleri.** Blender timeline marker'ları Godot'ta etkin kamerayı
-  değiştirir; canlı ve bake yolları aynı shot listesini kullanır.
-- **Delta ve ACK.** Her düğüm için revizyon tutulur; yalnızca onaylanmamış
-  değişiklikler gönderilir.
-- **Zaman senkronizasyonu.** 10 Hz `TIME_SYNC`, PING/PONG RTT ölçümü, 40 ms
-  üzerinde sert seek ve altında yumuşak düzeltme.
-- **LOD.** Talan istemcide yapılır; LOD0, LOD1 ve LOD2 için piksel yarıçapı
-  eşikleri ve histerezis uygulanır.
-- **Deterministik bake.** GLB + `cutscene.json` ve Godot post-import script'i
-  ile kalıcı `KancaBakedPlayer`.
-- **Kanca Studio.** Blender ve Godot süreçlerini başlatır, port bekler, bake
-  çalıştırır ve günlükleri tek pencerede gösterir.
-- **Varlık gerektirmeyen demo.** Prosedürel sahne ve bir komutla üretilen
-  minimal Godot örneği.
+- **Live cutscene transfer.** Transforms, meshes, lights, cameras, materials and
+  animation clips authored in Blender appear in Godot without reloading the scene.
+- **Camera cuts.** Blender timeline markers change the active Godot camera; live
+  and bake paths share the same shot list.
+- **Delta and ACK.** Every node carries a revision, and only unacknowledged
+  changes are sent.
+- **Time synchronization.** 10 Hz `TIME_SYNC`, PING/PONG RTT measurement, hard
+  seeks above 40 ms and soft correction below it.
+- **LOD.** Decimation is requested by the client; LOD0, LOD1 and LOD2 use pixel
+  radius thresholds with hysteresis.
+- **Deterministic bake.** GLB plus `cutscene.json`, with a Godot post-import
+  script that creates `KancaBakedPlayer`.
+- **Kanca Studio.** Starts Blender and Godot, waits for ports, runs bakes and
+  shows logs in one window.
+- **Asset-free demo.** A procedural scene and a one-command minimal Godot example.
 
-## Vitrin
+## Showcase
 
-### Blender'da sahne
+### Scene in Blender
 
-![Blender içinde Kanca sahnesi](docs/images/blender-scene.png)
+![Kanca scene in Blender](docs/images/blender-scene.png)
 
-### Godot'ta canlı önizleme
+### Live preview in Godot
 
-![Godot içinde canlı Kanca önizlemesi](docs/images/godot-live.png)
+![Kanca live preview in Godot](docs/images/godot-live.png)
 
-Serbest inceleme kamerasında sahne:
+### Free review camera
 
-![Godot serbest kamera görünümü](docs/images/godot-review.png)
+![Godot free camera view](docs/images/godot-review.png)
 
 ### Kanca Studio
 
-![Kanca Studio kontrol paneli](docs/images/kanca-studio.png)
+![Kanca Studio control panel](docs/images/kanca-studio.png)
 
-### Mimari
+### Architecture
 
-![Kanca mimari şeması](docs/images/architecture.png)
+![Kanca architecture diagram](docs/images/architecture.png)
 
-Blender eklentisi değişiklikleri toplar; Godot runtime gelen mesajları kayıt
-defterine, yönetmene ve LOD yöneticisine dağıtır. Protokol şartnamesi
-[`docs/protocol.md`](docs/protocol.md), makine-okunur şema
-[`protocol/schema.json`](protocol/schema.json) dosyasındadır.
+The Blender add-on collects changes; the Godot runtime distributes incoming
+messages to the registry, director and LOD manager. The protocol specification
+is in [`docs/protocol.md`](docs/protocol.md), and the machine-readable schema is
+in [`protocol/schema.json`](protocol/schema.json).
 
-## Kurulum
+## Installation
 
-İki kurulum yolu vardır:
+There are two installation paths:
 
-| | Hazır paket | Kaynaktan |
+| | Ready package | From source |
 |---|---|---|
-| Kimin için | Hemen denemek isteyenler | Geliştirme veya özelleştirme |
-| Gereksinim | Blender + Godot, Python 3.11+ | Aynı araçlar + Git |
-| Çıktı | Sürüm arşivi ve kurulum scriptleri | Doğrudan çalışma kopyası |
+| Best for | Trying the tool immediately | Development or customization |
+| Requirements | Blender, Godot, Python 3.11+ | Same tools plus Git |
+| Output | Versioned archive and installer scripts | Direct working copy |
 
-### Seçenek 1: Hazır paket
+### Option 1: Ready package
 
-[Son sürüm](https://github.com/MmuradC/Kanca-Tool/releases/latest) sayfasından
-sisteminize uygun arşivi indirin:
+Download the archive for your system from the
+[latest release](https://github.com/MmuradC/Kanca-Tool/releases/latest):
 
-| Dosya | İçerik |
+| File | Contents |
 |---|---|
-| `kanca-tool-0.1.0.zip` | Tüm kaynak, eklentiler, demo, testler ve dokümanlar |
-| `kanca-blender-addon-0.1.0.zip` | Blender'a `Install from Disk` ile kurulabilir eklenti |
-| `kanca-godot-addon-0.1.0.zip` | Godot projesine açılabilir eklenti |
+| `kanca-tool-0.1.1.zip` | Complete source, add-ons, demo, tests and documentation |
+| `kanca-blender-addon-0.1.1.zip` | Blender add-on for `Install from Disk` |
+| `kanca-godot-addon-0.1.1.zip` | Godot add-on for a project's `addons/` folder |
 
-Tam paketi açıp doğrulayın:
+Extract and verify the full package:
 
 ```bash
-unzip kanca-tool-0.1.0.zip
-cd kanca-tool-0.1.0
+unzip kanca-tool-0.1.1.zip
+cd kanca-tool-0.1.1
 python3 verify.py
 ```
 
-Blender eklentisini kullanıcı klasörüne kurun:
+Install the Blender add-on into the user folder:
 
 ```bash
 python3 install.py --blender-addon
 ```
 
-Blender'da `Edit > Preferences > Add-ons` bölümünden **Kanca Live Sync**
-eklentisini etkinleştirin. Godot eklentisini bir projeye eklemek için:
+Enable **Kanca Live Sync** from `Edit > Preferences > Add-ons` in Blender. To
+install the Godot add-on into a project:
 
 ```bash
-python3 install.py --godot-project /yol/proje
+python3 install.py --godot-project /path/to/project
 ```
 
-Ardından Godot'ta `Project > Project Settings > Plugins` bölümünden eklentiyi
-etkinleştirin. Eklenti `KancaRuntime` autoload'unu kendisi ekler.
+Then enable the add-on in `Project > Project Settings > Plugins` in Godot. The
+add-on registers the `KancaRuntime` autoload itself.
 
-Linux'ta uygulama menüsü kısayolları için:
+On Linux, install the application-menu shortcuts with:
 
 ```bash
 ./app/install_desktop.sh
 ```
 
-### Seçenek 2: Kaynaktan
+### Option 2: From source
 
 ```bash
 git clone https://github.com/MmuradC/Kanca-Tool.git
@@ -150,7 +148,7 @@ cd Kanca-Tool
 python3 verify.py
 ```
 
-Blender eklentisini zip olarak üretip `Install from Disk` ile kurabilirsiniz:
+Build a Blender add-on archive for `Install from Disk`:
 
 ```bash
 mkdir -p dist
@@ -158,49 +156,49 @@ cd blender_addon
 zip -r ../dist/kanca-blender-addon.zip kanca
 ```
 
-Kanca Studio için PySide6 gerekir:
+Kanca Studio requires PySide6:
 
 ```bash
 python3 -m pip install PySide6
 python3 app/kanca_studio.py
 ```
 
-Ayrıntılı adımlar, Windows/macOS notları ve kaldırma için
-[`docs/install.md`](docs/install.md) dosyasına bakın.
+For detailed steps, Windows/macOS notes and removal instructions, see
+[`docs/install.md`](docs/install.md).
 
-## Hızlı başlangıç
+## Quick Start
 
-### 1. Minimal cutscene örneği
+### 1. Minimal cutscene example
 
-Tek komutla Blender sahnesini üretin, Godot projesine bake edin ve Godot varsa
-headless import ile doğrulayın:
+Generate a Blender scene, bake it into a Godot project and, when Godot is
+available, verify the generated project with a headless import:
 
 ```bash
 ./examples/minimal-cutscene/build.sh
 ```
 
-Çıktı `examples/minimal-cutscene/out/` altında oluşur. Godot 4.7'de
-`godot_project` klasörünü açın, `minimal_cutscene.tscn` sahnesini seçin ve
-**F6** ile oynatın.
+The output is written to `examples/minimal-cutscene/out/`. Open the
+`godot_project` folder in Godot 4.7, select `minimal_cutscene.tscn` and press
+**F6** to play it.
 
-### 2. Prosedürel demo
+### 2. Procedural demo
 
 ```bash
 blender -b --factory-startup -P demo/blender/build_demo_scene.py -- \
   --out demo/blender/kanca_demo.blend
 ```
 
-Demo 18 düğüm, 3 kamera, 4 kesme ve animasyonlu düğümlerden oluşur. Harici bir
-model indirmez.
+The demo contains 18 nodes, 3 cameras, 4 cuts and animated objects. It does not
+download an external model.
 
-### 3. Canlı önizleme
+### 3. Live preview
 
-1. Kanca Studio'yu açın: `python3 app/kanca_studio.py`
-2. Sahne olarak `demo/blender/kanca_demo.blend` dosyasını seçin.
-3. **Canlı önizlemeyi başlat** düğmesine basın.
-4. Godot projesi `live.tscn` ile açılır ve Blender'daki değişiklikleri gösterir.
+1. Open Kanca Studio: `python3 app/kanca_studio.py`
+2. Select `demo/blender/kanca_demo.blend` as the scene.
+3. Press **Start live preview**.
+4. The Godot project opens with `live.tscn` and shows Blender edits live.
 
-Studio olmadan iki terminal kullanılabilir:
+Without Studio, use two terminals:
 
 ```bash
 blender -b demo/blender/kanca_demo.blend -P demo/blender/start_live.py
@@ -209,22 +207,22 @@ godot --path demo/godot_project -- --kanca-connect
 
 ### 4. Bake
 
-Blender panelindeki **Bake** düğmesi ya da:
+Use the **Bake** button in the Blender panel or run:
 
 ```bash
 blender -b demo/blender/kanca_demo.blend -P demo/blender/bake_demo.py -- \
   --out demo/godot_project/bake
 ```
 
-Godot projesi `.glb` dosyasını import ederken `bake_post_import.gd` yan
-`cutscene.json` dosyasını okur ve `KancaBakedPlayer` düğümünü oluşturur.
+When Godot imports the `.glb`, `bake_post_import.gd` reads the sibling
+`cutscene.json` and creates a `KancaBakedPlayer` node.
 
-### F-16 sinematik demosu
+### F-16 cinematic demo
 
-12 saniyelik, dört kameralı kalkış demosu opsiyonel bir uçak modeli kullanır.
-Model repoda yoktur; kaynağı ve üretim adımları
-[`demo/godot_project/assets/aircraft/SOURCE.md`](demo/godot_project/assets/aircraft/SOURCE.md)
-dosyasında yazılıdır.
+The 12-second, four-camera takeoff demo uses an optional aircraft model. The
+model is not stored in the repository; its source and preparation steps are
+documented in
+[`demo/godot_project/assets/aircraft/SOURCE.md`](demo/godot_project/assets/aircraft/SOURCE.md).
 
 ```bash
 blender -b --factory-startup -P demo/blender/build_aircraft_cinematic.py
@@ -234,149 +232,148 @@ blender -b demo/blender/kanca_f16_cinematic.blend -P demo/blender/bake_demo.py -
 
 ## Kanca Studio
 
-Studio, Blender'ı arka planda başlatır, port açılınca Godot önizlemesini açar,
-bake işlemini çalıştırır ve çıktıları tek günlükte gösterir.
+Studio starts Blender in the background, opens the Godot preview when the port
+is ready, runs bakes and collects output in a single log.
 
-| Düğme | Görevi |
+| Button | Action |
 |---|---|
-| Canlı önizlemeyi başlat | Headless Blender sunucusunu başlatır ve Godot editörünü açar |
-| Godot önizlemesini aç | Çalışan sunucuya bağlanır |
-| Godot editörü | `live.tscn` sahnesini editörde açar |
-| Blender'ı aç | Sahneyi normal Blender penceresinde açar |
-| Bake | GLB + `cutscene.json` üretir |
-| Demo sahnesini oluştur | Prosedürel demo `.blend` dosyasını üretir |
-| Hepsini durdur | Başlattığı süreçleri kapatır |
+| Start live preview | Starts the headless Blender server and opens the Godot editor |
+| Open Godot preview | Connects to an already running server |
+| Godot editor | Opens `live.tscn` in the editor |
+| Open Blender | Opens the scene in a normal Blender window |
+| Bake | Produces the GLB and `cutscene.json` |
+| Build demo scene | Generates the procedural demo `.blend` file |
+| Stop everything | Stops processes started by Studio |
 
-Başsız Blender sunucusunda zaman otoritesi duvar saatidir. Sanatçının kendi
-penceresinde ise Blender zaman çizelgesi otoritedir ve animasyonun akması için
-oynatma başlatılmalıdır.
+With a headless Blender server, wall-clock time is authoritative. In the
+artist's own Blender window, the Blender timeline is authoritative and playback
+must be running for animations to advance.
 
-## Özellik durumu
+## Feature Status
 
-| Alan | Durum |
+| Area | Status |
 |---|---|
-| Tel protokolü | Python ve GDScript codec'leri 24 golden vektörde bayt-bayt aynı |
-| El sıkışma | `HELLO`, `HELLO_ACK`, sahne sıfırlama, shot listesi ve tam durum |
-| Delta | Düğüm ve tür başına revizyon, ACK ve yalnızca onaysız revizyon gönderimi |
-| Canlı sahne | Transform, mesh, ışık, kamera, Principled BSDF, animasyon klibi |
-| Animasyon | Action/NLA f-curve'ları FPS'te bir kez örneklenir ve `CLIP` olarak gider |
-| Zaman | 10 Hz `TIME_SYNC`, RTT ölçümü, 40 ms üzeri sert seek |
-| Kamera kesmeleri | Blender marker'ları Godot'ta `Camera3D.current` değerini değiştirir |
-| LOD | Talan istemcide, LOD0/LOD1/LOD2, histerezis ve 150 ms bekleme |
-| Bake | GLB + `cutscene.json` + `KancaBakedPlayer` |
-| Testler | Codec, Blender headless, GDScript conformance, live, Studio ve bake |
+| Wire protocol | Python and GDScript codecs produce byte-identical output on 24 golden vectors |
+| Handshake | `HELLO`, `HELLO_ACK`, scene reset, shot list and full state |
+| Delta | Per-node and per-kind revisions, ACK and unacknowledged-only resend |
+| Live scene | Transform, mesh, light, camera, Principled BSDF and animation clips |
+| Animation | Action/NLA f-curves are sampled once at scene FPS and sent as a `CLIP` |
+| Time | 10 Hz `TIME_SYNC`, RTT measurement and hard seek above 40 ms |
+| Camera cuts | Blender markers change `Camera3D.current` in Godot |
+| LOD | Client-side decimation, LOD0/LOD1/LOD2, hysteresis and a 150 ms hold |
+| Bake | GLB plus `cutscene.json` and `KancaBakedPlayer` |
+| Tests | Codec, headless Blender, GDScript conformance, live, Studio and bake |
 
-Cloth, dokulu/çok yuvalı materyaller ve bileşen sistemi gelecek çalışmadır.
-Shader baking, Geometry Nodes, Quadify ve Unity uyumu kapsam dışıdır.
+Cloth, textured/multi-slot materials and a component system are future work.
+Shader baking, Geometry Nodes, Quadify and Unity compatibility are out of scope.
 
-## Uyumluluk
+## Compatibility
 
-| Bileşen | Doğrulanan | Not |
+| Component | Verified | Notes |
 |---|---|---|
-| Blender | 5.3.1 | Eklenti `bl_info` alt sınırı 4.2; önerilen 5.2+ |
-| Godot | 4.7.2 | Proje `4.7` ve Forward+ özelliklerini kullanır |
-| Python | 3.14.10 | Testler ve Studio için alt sınır 3.11 |
-| PySide6 | 6.12.1 | Yalnızca Kanca Studio için isteğe bağlı |
-| İşletim sistemi | Linux | Masaüstü kurulum scripti Linux içindir |
+| Blender | 5.3.1 | Add-on `bl_info` minimum is 4.2; 5.2+ recommended |
+| Godot | 4.7.2 | Project uses Godot `4.7` and Forward+ features |
+| Python | 3.14.10 | Minimum 3.11 for tests and Studio |
+| PySide6 | 6.12.1 | Optional; required only for Kanca Studio |
+| Operating system | Linux | The desktop installer script is Linux-only |
 
-Blender ve Godot komutları `PATH` dışındaysa Studio ayarlarından yolları
-değiştirebilir veya `verify.py --blender /yol/blender --godot /yol/godot`
-kullanabilirsiniz.
+If Blender or Godot is not on `PATH`, set their paths in Studio or run
+`verify.py --blender /path/to/blender --godot /path/to/godot`.
 
-## Dokümantasyon
+## Documentation
 
-- [Kurulum](docs/install.md)
-- [Sorun giderme](docs/troubleshooting.md)
-- [Testler](docs/testing.md)
-- [Protokol şartnamesi](docs/protocol.md)
-- [Kabul ölçütleri](docs/acceptance.md)
-- [Ölçüm sonuçları](docs/olcum-sonuclari.md)
-- [Benchmark harness'ı](bench/README.md)
-- [Güvenlik](SECURITY.md)
+- [Installation](docs/install.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Tests](docs/testing.md)
+- [Protocol specification](docs/protocol.md)
+- [Acceptance criteria](docs/acceptance.md)
+- [Measurement results](docs/measurements.md)
+- [Benchmark harness](bench/README.md)
+- [Security](SECURITY.md)
 - [Changelog](CHANGELOG.md)
 
-## Testler
+## Tests
 
 ```bash
 ./tests/smoke.sh
 ./tests/smoke.sh --quick
 ```
 
-`tests/smoke.sh` dokuz süiti çalıştırır:
+`./tests/smoke.sh` runs nine suites:
 
-| Süit | Doğruladığı alan |
+| Suite | What it verifies |
 |---|---|
-| `python-codec` | Python codec, golden baytlar ve sınır durumları |
-| `gdscript-codec` | GDScript codec'in aynı vektörlerde aynı baytları üretmesi |
-| `gdscript-applier` | Kamera/ışık yönelimi ve mesh dönüşümü |
-| `gdscript-lod` | LOD seviyeleri ve histerezis |
-| `blender-pipeline` | Snapshot, normaller, sarma yönü, LOD ve bake |
-| `blender-server` | Canlı sunucunun tam durum, delta, klip ve PING davranışı |
-| `live-roundtrip` | Gerçek soket üzerinden sunucu-Godot turu ve zaman hizası |
-| `studio-app` | Studio süreç başlatma, port bekleme ve temiz kapatma |
-| `bake-roundtrip` | GLB, sidecar, import ve `KancaBakedPlayer` doğrulaması |
+| `python-codec` | Python codec, golden bytes and boundary cases |
+| `gdscript-codec` | GDScript codec produces identical bytes for the same vectors |
+| `gdscript-applier` | Camera/light orientation and mesh transformation |
+| `gdscript-lod` | LOD levels and hysteresis |
+| `blender-pipeline` | Snapshot, normals, winding, LOD and bake |
+| `blender-server` | Live server full state, delta, clip and PING behavior |
+| `live-roundtrip` | Real-socket server/Godot round trip and time alignment |
+| `studio-app` | Studio process startup, port wait and clean shutdown |
+| `bake-roundtrip` | GLB, sidecar, import and `KancaBakedPlayer` verification |
 
-Blender veya Godot eksikse ilgili süit `skip` olur. Paketleme ve sürüm testi
-ayrıca çalıştırılabilir:
+If Blender or Godot is missing, the corresponding suite is reported as `skip`.
+Packaging and release tests can also be run separately:
 
 ```bash
 python3 -m unittest tests/test_release.py -v
 ```
 
-## Ölçümler
+## Measurements
 
-Kabul ölçütlerini ölçen harness `bench/` altındadır. Tanımlar, sınırlar ve ham
-veri `bench/README.md` ve `bench/results/` altında tutulur.
+The harness under `bench/` measures the acceptance criteria. Definitions, limits
+and raw data live in `bench/README.md` and `bench/results/`.
 
-| Deney | Sonuç |
+| Experiment | Result |
 |---|---|
-| E1 gecikme | p50 **4.1 ms**, p95 **19.3 ms** (kabul: p95 ≤ 100 ms), RTT 0.4 ms |
-| E1, ACK her karede | p50 4.2 ms, p95 52.7 ms; ACK toplaması kuyruğu küçültüyor |
-| E2 canlı-bake | Kesme uyuşmazlığı 0; konum/ölçek hatası 0; dönüş 9.7×10⁻⁶°; bake 0.13 s |
-| E3 bant genişliği | Tam durum 202 KiB; delta 68 B/düzenleme; oran yaklaşık 3.0×10³ |
-| E4 soak | 60 s doğrulama: RSS +1.7 MB. 30 dk: RSS +34.3 MB, 102 düğüm sabit |
-| E5 LOD | Üçgen −%65, bayt −%64.9; boş yanıt 0 |
-| E6 alternatifler | Karşılaştırma verisi `bench/results/e6-alternatives.csv` içinde |
+| E1 latency | p50 **4.1 ms**, p95 **19.3 ms** (target: p95 <= 100 ms), RTT 0.4 ms |
+| E1, ACK every frame | p50 4.2 ms, p95 52.7 ms; ACK batching reduces the queue |
+| E2 live/bake | 0 cut mismatches, 0 position/scale error, 9.7e-6 deg rotation error; bake 0.13 s |
+| E3 bandwidth | Full state 202 KiB; delta 68 B/edit; ratio about 3.0e3 |
+| E4 soak | 60 s check: RSS +1.7 MB. 30 min: RSS +34.3 MB, 102 nodes stable |
+| E5 LOD | Triangles -65%, bytes -64.9%; 0 unavailable responses |
+| E6 alternatives | Comparison data in `bench/results/e6-alternatives.csv` |
 
-Bilinen açıklar: döngü sarmasında kesme zamanı 1 kareyi aşabiliyor; 30 dakikalık
-soak süreç logu saklanmadı; E5 yalnızca tek LOD oranı ölçüyor. Bunlar kabul
-dokümanında açıkça işaretlidir.
+Known limitations: loop-wrap cut timing can exceed one frame; the 30-minute
+soak process log was not stored; E5 measures a single LOD ratio. These items are
+marked in the acceptance document.
 
-## Repo düzeni
+## Repository Layout
 
 ```text
-app/                       Kanca Studio masaüstü kontrol paneli
-blender_addon/kanca/       Blender eklentisi
-godot_addon/addons/kanca/  Godot eklentisi ve çalışma zamanı
-protocol/                  JSON şeması ve golden vektörler
-demo/                      Prosedürel Blender ve Godot demosu
-examples/                  Minimal cutscene örneği
-tests/                     Codec, Blender, Godot, live, Studio ve bake testleri
-bench/                     E1-E6 harness'ı ve ham sonuçlar
-docs/                      Kurulum, protokol, test, kabul ve ölçüm belgeleri
-evrak/                     Tez, sunum ve 2209-A kaynakları
-.github/workflows/         CI ve sürüm iş akışları
+app/                       Kanca Studio desktop control panel
+blender_addon/kanca/       Blender add-on
+godot_addon/addons/kanca/  Godot add-on and runtime
+protocol/                  JSON schema and golden vectors
+demo/                      Procedural Blender and Godot demo
+examples/                  Minimal cutscene example
+tests/                     Codec, Blender, Godot, live, Studio and bake tests
+bench/                     E1-E6 harness and raw results
+docs/                      Installation, protocol, test, acceptance and measurement docs
+archive/                     Thesis, presentation and 2209-A sources
+.github/workflows/         CI and release workflows
 ```
 
-## Paketleme ve sürümler
+## Packaging and Releases
 
-Sürüm numarası `VERSION` dosyasından okunur. Paketleri yeniden üretmek için:
+The release version is read from `VERSION`. Rebuild the release archives with:
 
 ```bash
 python3 build_package.py --out dist
 ```
 
-Komut üç arşiv ve `SHA256SUMS` üretir. `v*` etiketi push edildiğinde GitHub
-Actions aynı paketleri oluşturur ve release'e yükler. Ayrıntılar
-[`CHANGELOG.md`](CHANGELOG.md) dosyasındadır.
+The command produces three archives and `SHA256SUMS`. Pushing a `v*` tag makes
+GitHub Actions build the same archives and upload them to the release. See
+[`CHANGELOG.md`](CHANGELOG.md) for release notes.
 
-## Katkı ve destek
+## Contributing and Support
 
-Hata bildirimi ve öneriler için GitHub issue'larını kullanın. Değişiklik
-göndermeden önce `python3 verify.py`, `./tests/smoke.sh` ve
-`python3 -m unittest tests/test_release.py -v` komutlarını çalıştırın.
+Use GitHub issues for bug reports and suggestions. Before submitting a change,
+run `python3 verify.py`, `./tests/smoke.sh` and
+`python3 -m unittest tests/test_release.py -v`.
 
-## Lisans
+## License
 
-MIT. Üçüncü taraf bileşenler ve varlık lisansları
-[`LICENSES.md`](LICENSES.md) dosyasındadır.
+MIT. Third-party components and asset licenses are listed in
+[`LICENSES.md`](LICENSES.md).

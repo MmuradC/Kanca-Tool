@@ -38,7 +38,7 @@ def main() -> int:
         return 0
 
     prefs = SimpleNamespace(host=args.host, port=args.port, tick_hz=30, mesh_hz=10, lod_ratio=0.35, lod2_ratio=0.12)
-    try:  # addon etkinse kullanıcı tercihlerini kullan (port vb. panelde görünsün)
+    try:  # If the addon is active, use the user's preferences (so it appears on the port etc. panel)
         prefs = bpy.context.preferences.addons["kanca"].preferences
         prefs.host = args.host
         prefs.port = args.port
@@ -54,8 +54,8 @@ def main() -> int:
             flush=True,
         )
         print(
-            "KANCA_GUI ipucu: Studio'da 'Canli onizlemeyi baslat' aciksa onu durdur; "
-            "ayni portu iki sunucu kullanamaz.",
+            "KANCA_GUI tip: If 'Start live preview' is open in Studio, stop it; "
+            "Two servers cannot use the same port.",
             flush=True,
         )
         return 1

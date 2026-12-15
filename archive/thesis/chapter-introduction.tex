@@ -1,0 +1,143 @@
+% ---------------------------------------------------------------------------
+% 1. Introduction
+% ---------------------------------------------------------------------------
+
+\chapter{Introduction}
+\label{ch:giris}
+
+In game production, cinematic cutscenes are usually used in two separate vehicles
+Produced: scene, camera movements, and timing for digital content production
+in the (DCC) tool---in this thesis--- is constructed in Blender; the logic of the scene and play is
+It runs on a game engine like Godot. Transfer between two vehicles
+file-based: the scene is exported as glTF, imported into the engine,
+The scene is reloaded and camera cutouts are often manually reset.
+This cycle produces a minute-long interruption in each attempt by the artist;
+More importantly, the artist result is not \emph{in} the game, but a separate preview
+evaluates in the window.
+
+This thesis designs, implements, and measures an architecture that turns the aforementioned cycle into a live and incremental synchronization. The system, named Kanca, transfers the edits made in Blender to a running Godot scene without reloading; it preserves camera cuts and NLA timing; it converts the same scene into a deterministic glTF package with a single command. The claim of the thesis is that when these three features-cut-based timing, revision-based delta, and client-side LOD-are combined in a single protocol, the live path and the baked path converge in a measurably close way.
+
+\section{Problem and motivation}
+\label{sec:problem}
+
+Today's workflow between Blender and Godot is threefold. In the first stage, the artist arranges the scene and exports it in glTF 2.0 format \cite{gltf2024}. In the second stage, Godot imports the file and generates a scene source. In the third stage, the developer runs the scene, redefines the cuts in the game code, and evaluates the result. Each link in this chain brings its own delay and its own source of error: the selected settings during export, the resource identities generated during import, the runtime state lost while reloading the scene, and the timing of the manually constructed cut list.
+
+The issue is not just speed. The accuracy of a cutscene depends on three separate things being consistent at the same time: (i) the geometry and normals looking visually the same, (ii) the animation being in the same phase, (iii) the camera cutting at the correct frame. A file-based loop cannot verify all three together; the artist only looks at the final image each pass. The error is often noticed in the game long after the scene has been transferred to the engine.
+
+Existing tools fill part of this gap. Meridian establishes a real-time connection between Blender and Godot over TCP, and the mesh provides camera and light synchronization \cite{meridian}. The Blender-Godot Pipeline is a glTF-based import/export pipeline and transfers the collider, material, and scene setup defined in Blender to Godot \cite{bgpipeline}. Both are valuable tools; however, neither treats cutting timing as first-class data of the protocol, neither links the delta stream accuracy to receiver acknowledgment, nor manages LOD according to client request. These three points define the research gap of this thesis.
+
+The value of a live connection is directly related to the perceptual threshold of interactive delay. Claypool and Claypool measured the effect of latency on player actions in games and showed that noticeable degradation begins on the order of tens of milliseconds \cite{claypool2006}. In an editing tool, the same threshold is the difference between the moment the artist asks 'Did the change happen?' and the moment they see it on the screen. Therefore, the success criteria of the thesis are defined not by file transfer time but by end-to-end visible latency.
+
+\section{Research Questions}
+\label{sec:arastirma-sorulari}
+
+The main research question (MRQ) of the thesis is:
+
+\begin{quote}
+In cinematic scene transfer from Blender to Godot; can an architecture that combines cut-based timing semantics, revision-based delta synchronization, and LOD-aware variable streaming in a single hybrid protocol produce measurably consistent results with a deterministic glTF ``bake'' output under interactive latency and limited bandwidth?
+\end{quote}
+
+ARQ is divided into three sub-questions. Each sub-question corresponds to one of the experiments in the fifth chapter.
+
+\textbf{ARQ1 --- Temporal accuracy.} How many frames of error can NLA/action timing and camera cut boundaries reproduce in live streaming and bake output? This question tests whether carrying the cut list as a separate message in the protocol works (experiment E2).
+
+\textbf{ARQ2 --- Efficiency.} What do revision-based delta and merging gain in terms of latency, bytes, and update rate compared to full snapshot streaming and manual glTF traversal; how does it scale with scene complexity? This question makes the cost and benefit of the delta mechanism visible (E1 and E4).
+
+\textbf{ARQ3 --- Scalability.} Client-side LOD-variant streaming, under visual error constraints, how much does it reduce triangle count, frame time, and bandwidth compared to when LOD is off? This question measures the cost and benefit of making the LOD decision on the client rather than on the server (E3).
+
+\section{Hypothesis and success criteria}
+\label{sec:hipotez}
+
+The hypothesis predicts the following four measurable outcomes over loopback with 30\,Hz merging:
+
+\begin{enumerate}
+  \item The p95 value of the delay between editing and the visible result
+        $100$\, is below ms.
+  \item Delta flow in a 100-node scene, according to full snapshot flow
+        Produces at least three times fewer bytes.
+  \item In a 30-second and six-cut scene, the interrupt error is at most one
+        is square; the live and bake paths have the same tolerance.
+  \item LOD with the number of triangles at least \%20, bandwidth at least \%25
+        while decreasing, there is no significant degradation in frame time.
+\end{enumerate}
+
+Thresholds were recorded before measurements began (Table~\ref{tab:esikler}). Pre-recording eliminates the risk of choosing thresholds based on the results. Even if the thresholds do not hold, the measured values will be reported as they are; falsification of the hypothesis is not a failure in terms of evaluating the architecture, but a finding.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X l@{}}
+    \toprule
+    Criterion & Definition & Target \\
+    \midrule
+    Latency & Time between edit stamp and frame appearance, p95 &
+      $\leq 100$\,ms \\
+    Delta gain & Byte rate compared to full real-time snapshot at 100 nodes &
+      $\geq 3\times$ \\
+    Cut error & Frame difference for the camera selected at the same time &
+      $\leq 1$ frames \\
+    LOD triangle & Ratio of LOD on/off triangles & $\geq \%20$ decrease \\
+    LOD band & Byte rate of LOD on/off & $\geq \%25$ decrease \\
+    Convergence & Pose difference between live and baked paths & $\leq \%5$ \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Pre-recorded performance criteria and experiment matches.}
+  \label{tab:esikler}
+\end{table}
+
+\section{Contributions}
+\label{sec:katkilar}
+
+The contributions of this thesis are grouped under four headings.
+
+\textbf{K1 --- A published and versioned wire protocol specification.} The protocol defines per-node revision and ACK-based delta, control/bulk priority classes, merging, and reconnection rules in a single document (\texttt{docs/protocol.md}). The same specification has been implemented in two languages (Python and GDScript) and tested at the byte level with 24 golden vectors.
+
+\textbf{K2 --- Cutscene timing semantics as protocol data.} The cut list, camera identities, and NLA strip timing are not derived side effects; they are first-class data carried by messages \texttt{SHOTS} and \texttt{CLIP}. This ensures that live and baked paths share the same timing model.
+
+\textbf{K3 --- Client-driven LOD-variant streaming.} The client decides which level is required; the server only produces the requested variant. Screen-space pixel radius, hysteresis, and minimum wait time prevent flickering and request storms.
+
+\textbf{K4 --- Measured convergence of live and baked paths.} The two paths share the same scene model and the same serialization functions; convergence is measured by cutoff error and pose error.
+
+\textbf{K5 --- Open-source reference rendering and benchmark package.} The Blender plugin, Godot plugin, protocol specification, golden vectors, and measurement harness are published under the MIT license.
+
+This thesis does not present the following as \emph{contribution}: the first living Blender--Godot
+connection (Meridian already does this \cite{meridian}); a new cloth
+solvent; full material bridge; a new game engine. These limits are in defense
+to keep clear how valid each claim is
+It is drawn.
+
+\section{Scope and boundaries}
+\label{sec:kapsam}
+
+The thesis scope is divided into three layers (Table~\ref{tab:kapsam}). MVP in defense
+is the core to be shown and measured. Substances called stretch
+It only happens if time remains and is also reported in the thesis. Future
+working substances are found as interfaces in the software; running simulation
+does not carry the claim.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X@{}}
+    \toprule
+    Layer & Scope \\
+    \midrule
+    MVP & Transform, camera, light, full mesh, material, animation clip,
+      cut list; revision/ACK delta; client LOD plunder; GLB + side
+      file bake; Godot runtime client \\
+    Stretch & Mesh region deltas, JSON codec comparison, credit-based backlog, resume on reconnect, live preview inside editor (implemented) \\
+    Future work & GPU cloth bridge, full material bridge, multi-take management, component system \\
+    Out of scope & Shader baking, Geometry Nodes, Quadify, Unity compatibility,
+      playing game over network \\
+    \bottomrule
+  \end{tabularx}
+  \caption{The layers of the thesis scope.}
+  \label{tab:kapsam}
+\end{table}
+
+The scope also has natural boundaries. Measurements were made on a single machine, on a loopback, and within a single artist workflow; the results cannot be directly generalized to real network conditions or multi-user studio setups. Material transfer is limited to the flat values of Principled BSDF; texture and shader graphs are not transferred. Cloth simulation is only left at the interface level. These boundaries will also be discussed under validity threats in Chapter Five.
+
+\section{Thesis structure}
+\label{sec:yapi}
+
+The second chapter summarizes the relevant internal structures of Blender and Godot, glTF transfer, existing live link tools, and LOD literature; it defines the position of the thesis within this literature. The third chapter presents the requirements and architectural design: usage scenarios, functional and non-functional requirements, design decisions of the protocol, and evaluation of alternatives. The fourth chapter explains the working implementation of the design; the thread model, dirty cluster, mesh serialization, Godot client, LOD, and baking are in this chapter. The fifth chapter provides the measurement setup, metrics, E1--E4 experiments, and results. The sixth chapter interprets the findings according to the research questions, discusses the limitations, and defines future work.

@@ -16,7 +16,7 @@ from . import ui
 bl_info = {
     "name": "Kanca Live Sync",
     "author": "Muhammed Murad Chamaa",
-    "version": (0, 1, 0),
+    "version": (0, 1, 1),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Kanca",
     "description": "Incremental live cutscene sync from Blender to Godot",

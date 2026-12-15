@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Headless smoke test for Kanca Studio's process control.
 
-Runs the studio's own "start server" path — the same code the *Canlı önizlemeyi
-başlat* button runs — waits for the TCP socket, checks the status label, then
-stops everything again.  No window and no Godot window are opened, so it is
-safe in CI and on a headless machine.
+Runs the studio's own "start server" path - the same code the *Start live preview* button runs - waits for the TCP socket, checks the status label, then stops everything again. No window and no Godot window are opened, so it is safe in CI and on a headless machine.
 
     QT_QPA_PLATFORM=offscreen python3 tests/app/studio_smoke.py
 """
@@ -91,7 +88,7 @@ def main() -> int:
         "spawned": "KANCA_LIVE" in log_text or "[server] $ blender" in log_text,
         "ready_line": "KANCA_LIVE ready" in log_text,
         "port_open": ready,
-        "status_label": status_text == "Sunucu: dinliyor",
+        "status_label": status_text == "Server: listening",
         "stopped": stopped,
     }
     problem = [name for name, ok in checks.items() if not ok]

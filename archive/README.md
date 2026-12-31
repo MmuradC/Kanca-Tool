@@ -14,7 +14,6 @@ can be regenerated with the scripts in this directory.
 | Thesis draft: Word/PDF | [`thesis/kanca-thesis-draft.docx`](thesis/kanca-thesis-draft.docx), [`thesis/kanca-thesis-draft.pdf`](thesis/kanca-thesis-draft.pdf) | A4, Times New Roman 12 pt, 1.5 spacing and IEEE bibliography |
 | LaTeX wrapper | [`thesis/main.tex`](thesis/main.tex) | Chapters 1-5 plus bibliography; compiles with `biber` |
 | Bibliography | [`thesis/references.bib`](thesis/references.bib) | Verified entries; IEEE CSL |
-| 2209-A analysis and application | [`2209-a/analysis.md`](2209-a/analysis.md) | Draft; TYBS texts prepared |
 
 ## Folder layout
 
@@ -23,7 +22,6 @@ archive/
 ├── images/          # application screenshots and generated diagrams
 ├── presentation/    # presentation.md source plus PPTX/PDF output
 ├── thesis/          # chapter sources, bibliography, main.tex and Word/PDF
-├── 2209-a/          # program analysis, TYBS drafts and checklist
 └── tools/           # image, diagram and document generators
 ```
 
